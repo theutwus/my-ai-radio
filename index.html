@@ -10,11 +10,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
-  <title>My AI Radio | Prototype 0.3.3</title>
+  <title>My AI Radio | Prototype 0.3.4</title>
 </head>
 <body>
 <main class="shell">
-<header><div class="logo">◉ <span>MY AI RADIO</span></div><span class="phase">PROTOTYPE 0.3.3</span></header>
+<header><div class="logo">◉ <span>MY AI RADIO</span></div><span class="phase">PROTOTYPE 0.3.4</span></header>
 <section class="hero">
   <p class="eyebrow">DRIVE CONNECTION TEST</p>
   <h1>Googleドライブのトークと曲を<br>iPhoneで聴く。</h1>
@@ -44,6 +44,12 @@
   <label class="field-label" for="program-ending">末尾トーク</label>
   <input id="program-ending" class="field" type="text" autocomplete="off" spellcheck="false" placeholder="DriveのファイルURLまたはID">
   <div class="field-actions">
+    <button id="program-save-talk" class="action ghost" type="button">試験トークを保存</button>
+    <button id="program-clear-talk" class="action ghost" type="button">保存したトークを削除</button>
+  </div>
+  <p class="hint">保存すると、このブラウザーで次に開いたときにトーク2本を自動入力します。</p>
+  <p id="program-save-status" class="note" role="status"></p>
+  <div class="field-actions">
     <label><input id="program-repeat" type="checkbox"> 冒頭トークと曲をもう一度再生（5区間）</label>
   </div>
   <div class="field-actions"><button id="load-program" class="action" type="button" disabled>試験番組を読み込む</button></div>
@@ -70,11 +76,11 @@
 <section class="panel"><div class="section-title"><h3>楽曲タグ管理（試作）</h3><button id="music-meta-refresh" class="text-btn" type="button">表示更新</button></div><p id="music-meta-status" class="hint">タグ情報を読み込み中…</p><p id="music-meta-help" class="hint">Drive未接続でも保存済み件数を表示します。</p><p class="hint">曲を互換モードで再生するとタグを解析し、IndexedDBへ保存します。Google Driveを再走査するとファイルID・更新日時を使って差分を確認します。選曲除外は曲単位で端末に保存されます。Driveの元ファイルは変更・削除しません。</p></section>
 <section class="panel"><div class="section-title"><h3>再生キュー</h3><span id="queue-count">3項目</span></div><label for="filter" class="field-label">曲名・フォルダ名で検索</label><input id="filter" class="field" type="search" placeholder="曲名・アーティスト名"><p id="queue-summary" class="queue-limit"></p><ol id="queue"></ol><p id="library-info" class="hint">Googleドライブの楽曲一覧はまだ取得していません。</p></section>
 <section class="panel"><div class="section-title"><h3>動作ログ</h3><button id="clear" type="button" class="text-btn">ログ消去</button></div><p class="hint">アクセストークンはログに記録しません（曲名とフォルダ名は表示します）。画面OFF中の切り替わりも確認してください。</p><div id="log" role="log" aria-live="polite"></div><button type="button" class="text-btn" id="copy">ログをコピー</button></section>
-<footer>My AI Radio · Prototype 0.3.3</footer>
+<footer>My AI Radio · Prototype 0.3.4</footer>
 </main>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="drive.js" defer></script>
 <script src="metadata.js" defer></script>
-<script src="app.js" defer></script>
+<script src="app.js?v=034" defer></script>
 </body>
 </html>

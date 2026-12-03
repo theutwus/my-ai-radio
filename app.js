@@ -16,6 +16,7 @@
   const lines = [];
   const savedClientIdKey = 'ai-radio-oauth-client-id-v1';
   const savedFolderKey = 'ai-radio-folder-id-v1';
+  const savedTalkKey = 'ai-radio-test-talk-v1';
   const PROGRAM_MAX_BYTES=64*1024*1024;
   let queue=samples.map(item=>({...item}));
   let driveTracks=[];
@@ -56,6 +57,41 @@
   }
   function safeGetStorage(key){try{return localStorage.getItem(key)||'';}catch{return '';}}
   function safeSetStorage(key,value){try{localStorage.setItem(key,value);}catch{}}
+  function restoreTestTalk(){
+    const saved=safeGetStorage(savedTalkKey);
+    if(!saved)return;
+    let ids;
+    try{ids=JSON.parse(saved);}catch{return;}
+    if(!Array.isArray(ids)||ids.length!==2||ids.some(id=>typeof id!=='string'||!/^[\w-]{8,200}$/.test(id)))return;
+    el('program-opening').value=`https://drive.google.com/file/d/${ids[0]}/view`;
+    el('program-ending').value=`https://drive.google.com/file/d/${ids[1]}/view`;
+    el('program-save-status').textContent='このブラウザーに保存したトークを読み込みました。';
+  }
+  function saveTestTalk(){
+    const ids=['program-opening','program-ending'].map(id=>drive.extractFileId(el(id).value));
+    const status=el('program-save-status');
+    if(ids.some(id=>!id)){
+      status.textContent='保存するには、冒頭・末尾の両方にDriveファイルのURLまたはIDを入力してください。';
+      return;
+    }
+    try{
+      localStorage.setItem(savedTalkKey,JSON.stringify(ids));
+      status.textContent='試験トーク2本をこのブラウザーに保存しました。';
+    }catch{
+      status.textContent='保存できませんでした。このブラウザーの保存設定を確認してください。';
+    }
+  }
+  function clearTestTalk(){
+    const status=el('program-save-status');
+    try{
+      localStorage.removeItem(savedTalkKey);
+      el('program-opening').value='';
+      el('program-ending').value='';
+      status.textContent='保存したトークを削除し、入力欄を空にしました。';
+    }catch{
+      status.textContent='保存したトークを削除できませんでした。';
+    }
+  }
   function setActive(mode){
     activeSource=mode;
     for(const name of ['sample','local','drive-mode'])el(name).classList.toggle('active',mode===({sample:'sample',local:'local','drive-mode':'drive'}[name]));
@@ -141,7 +177,7 @@
   function updateMedia(){
     if(!('mediaSession' in navigator)||!queue[index])return;
     try{
-      navigator.mediaSession.metadata=new MediaMetadata({title:queue[index].title,artist:queue[index].source==='drive'?'My AI Radio / Google Drive':'My AI Radio',album:'Prototype 0.3.3'});
+      navigator.mediaSession.metadata=new MediaMetadata({title:queue[index].title,artist:queue[index].source==='drive'?'My AI Radio / Google Drive':'My AI Radio',album:'Prototype 0.3.4'});
       navigator.mediaSession.playbackState=audio.paused?'paused':'playing';
     }catch(e){log(`MediaSession: ${e.message}`);}
   }
@@ -568,6 +604,7 @@
     }
     driveTracks=[];el('drive-mode').disabled=true;showConnected(false);
     el('program-opening').value='';el('program-ending').value='';
+    restoreTestTalk();
     refreshProgramMusic();
     changeQueue(samples,'sample');
     el('folder-chooser').hidden=true;
@@ -630,6 +667,8 @@
   el('local').addEventListener('click',()=>el('files').click());
   el('drive-mode').addEventListener('click',switchDrive);
   el('load-program').addEventListener('click',()=>void loadProgram());
+  el('program-save-talk').addEventListener('click',saveTestTalk);
+  el('program-clear-talk').addEventListener('click',clearTestTalk);
   el('program-download').addEventListener('click',()=>void downloadProgram());
   el('program-download-cancel').addEventListener('click',cancelProgramDownload);
   el('files').addEventListener('change',e=>{
@@ -698,9 +737,10 @@
   el('mode').textContent=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone?'ホーム画面版':'ブラウザ版';
   el('client-id').value=safeGetStorage(savedClientIdKey);
   el('folder-id').value=safeGetStorage(savedFolderKey);
+  restoreTestTalk();
   el('queue').replaceChildren();
   render();
-  log('Prototype 0.3.3 起動（試験番組の全区間事前取得）');
+  log('Prototype 0.3.4 起動（試験トークの保存）');
   void loadMusicRecords();
   void loadPreferences();
   if('serviceWorker' in navigator){
