@@ -4,9 +4,15 @@
   const audio = el('player');
   const drive = window.RadioDrive;
   const metadata = window.RadioMetadata;
+  const episodes = window.RadioEpisodes;
   let musicRecords = new Map();
   let exclusions = new Set();
   let catalogRootId = '';
+  let scannedLibraryId='';
+  let libraryScannedAt='';
+  let episodeScan=null;
+  let episodeEntries=[];
+  let episodeTitle='';
   let metaJobs = new Set();
   const samples = [
     {title:'オープニング（テスト）',kind:'AIトーク相当・短いテスト信号',url:'audio/01-opening.wav',source:'sample'},
@@ -120,6 +126,8 @@
       ? `${segmentLabel(current)} · ${cacheStatus(current)}`
       : current?.kind||'音源を選択してください';
     el('queue-count').textContent=`${queue.length}項目`;
+    el('queue-heading').textContent=episodeTitle||'再生キュー';
+    el('export-test-manifest').disabled=activeSource!=='program'||Boolean(episodeTitle)||Boolean(programPreparation);
     el('toggle').textContent=loading?'読み込み中…':audio.paused?'▶ 再生':'Ⅱ 一時停止';
     el('toggle').disabled=loading||!queue.length||Boolean(programDownload);
     el('prev').disabled=el('next').disabled=Boolean(programDownload);
@@ -177,7 +185,7 @@
   function updateMedia(){
     if(!('mediaSession' in navigator)||!queue[index])return;
     try{
-      navigator.mediaSession.metadata=new MediaMetadata({title:queue[index].title,artist:queue[index].source==='drive'?'My AI Radio / Google Drive':'My AI Radio',album:'Prototype 0.3.4'});
+      navigator.mediaSession.metadata=new MediaMetadata({title:queue[index].title,artist:queue[index].source==='drive'?'My AI Radio / Google Drive':'My AI Radio',album:episodeTitle||'Prototype 0.4.0'});
       navigator.mediaSession.playbackState=audio.paused?'paused':'playing';
     }catch(e){log(`MediaSession: ${e.message}`);}
   }
@@ -203,6 +211,7 @@
     cancelProgramPreparation();
     serial++;playingIntent=false;loading=false;rangeFallbackUsed=false;rangeFallbackScheduled=false;
     resetAudio();releaseCache();
+    episodeTitle='';
     queue=items.map(item=>({...item}));index=0;
     el('filter').value='';setActive(source);render();
   }
@@ -228,13 +237,16 @@
     }
     select.value=choices.some(track=>track.id===previous)?previous:'';
     el('load-program').disabled=!choices.length || Boolean(programPreparation);
+    el('export-catalog').disabled=!scannedLibraryId;
+    el('load-episode').disabled=!episodeEntries.length||Boolean(episodeScan)||Boolean(programPreparation);
   }
   function cancelProgramPreparation(){
     if(!programPreparation)return;
-    programPreparation.abort();
+    const {controller,message}=programPreparation;
+    controller.abort();
     programPreparation=null;
     refreshProgramMusic();
-    el('program-message').textContent='試験番組の準備を中断しました。';
+    message.textContent='番組の準備を中断しました。';
   }
   async function loadProgram(){
     if(programPreparation)return;
@@ -251,31 +263,162 @@
       return;
     }
     const controller=new AbortController();
-    programPreparation=controller;
+    programPreparation={controller,message:status};
     const repeat=el('program-repeat').checked;
-    el('load-program').disabled=true;
+    refreshProgramMusic();
     status.textContent='トーク音源を確認しています…';
     try{
       const options={signal:controller.signal};
       const opening=drive.audioFile(openingId,options);
       const [first,last]=await Promise.all([opening,openingId===endingId?opening:drive.audioFile(endingId,options)]);
-      if(programPreparation!==controller)return;
+      if(programPreparation?.controller!==controller)return;
       const start={...first,title:'冒頭トーク',kind:'talk'};
       const end={...last,title:'末尾トーク',kind:'talk'};
       const song={...music,kind:'music'};
       const segments=repeat?[start,song,start,song,end]:[start,song,end];
-      programPreparation=null;
-      changeQueue(segments.map((track,i)=>({...track,segmentId:`区間 ${i+1}/${segments.length}`})), 'program');
-      releaseLocal();
+      openProgram(segments);
       status.textContent=`試験番組を準備しました（${segments.length}区間）。「再生」を押してください。`;
       log(`program_ready: ${segments.length}区間`);
     }catch(error){
-      if(programPreparation!==controller)return;
+      if(programPreparation?.controller!==controller)return;
       const failure=playbackError(error);
       status.textContent=failure.message;
       log(`program_prepare_failed: ${failure.code}`);
     }finally{
-      if(programPreparation===controller){controller.abort();programPreparation=null;}
+      if(programPreparation?.controller===controller){controller.abort();programPreparation=null;}
+      refreshProgramMusic();
+    }
+  }
+  function openProgram(segments,title=''){
+    programPreparation=null;
+    changeQueue(segments.map((track,i)=>({...track,segmentId:`区間 ${i+1}/${segments.length}`})), 'program');
+    releaseLocal();
+    episodeTitle=title;
+    render();
+  }
+  function downloadPrivateJson(name,documentData){
+    const url=URL.createObjectURL(new Blob([JSON.stringify(documentData,null,2)+'\n'],{type:'application/json'}));
+    const link=document.createElement('a');
+    link.href=url;link.download=name;link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),10000);
+  }
+  function exportTestManifest(){
+    if(activeSource!=='program'||episodeTitle||programPreparation)return;
+    const airDate=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    const episodeId=`AM00-${airDate}-${Date.now().toString(36)}`;
+    const value=episodes.parse({schema_version:1,status:'ready',episode_id:episodeId,program_id:'AM00',
+      air_date:airDate,revision:1,title:'試験番組',
+      segments:queue.map((track,i)=>({id:`s${i+1}`,kind:track.kind,source:'drive',file_id:track.id,
+        title:track.title,duration_ms:null}))});
+    downloadPrivateJson(`${episodeId}.json`,value);
+    el('program-message').textContent='番組JSONを保存しました。非公開Driveの AI-Radio-Episodes に入れると、番組一覧から再生できます。';
+  }
+  function exportCatalog(){
+    if(!scannedLibraryId)return;
+    const tracks=driveTracks.map(track=>{
+      const record=musicRecords.get(track.id);
+      const tags=record?.modifiedTime===track.modifiedTime && record?.size===track.size ? record : null;
+      return {id:track.id,kind:'music',title:tags?.title||track.title,artist:tags?.artist||'',
+        album:tags?.album||'',genre:tags?.genre||'',size:track.size,modified_time:track.modifiedTime,
+        duration_ms:null,enabled:!exclusions.has(track.id)};
+    });
+    downloadPrivateJson('music-library-snapshot.json',{schema_version:1,kind:'music_library_snapshot',
+      library_id:scannedLibraryId,scanned_at:libraryScannedAt,complete:true,tracks});
+    setMessage('楽曲一覧のJSONを保存しました。Windowsの制作カタログの更新に使えます。');
+  }
+  function renderEpisodeList(){
+    const select=el('episode-select');
+    select.replaceChildren();
+    const placeholder=document.createElement('option');
+    placeholder.value='';placeholder.textContent='番組を選択';
+    select.append(placeholder);
+    episodeEntries.forEach((entry,i)=>{
+      const option=document.createElement('option');
+      option.value=String(i);
+      option.textContent=`${entry.air_date} · ${entry.title}（版 ${entry.revision}）`;
+      select.append(option);
+    });
+    select.value='';
+    select.disabled=!episodeEntries.length;
+    el('list-episodes').disabled=Boolean(episodeScan);
+    refreshProgramMusic();
+  }
+  async function listEpisodes(){
+    if(episodeScan)return;
+    const message=el('episode-message');
+    const input=el('episode-folder').value.trim();
+    let folderId=drive.extractFolderId(input);
+    if(input&&!folderId){message.textContent='番組フォルダのURLまたはIDを確認してください。';return;}
+    const controller=new AbortController();
+    episodeScan=controller;
+    episodeEntries=[];
+    renderEpisodeList();
+    message.textContent='番組一覧を取得しています…';
+    const options={signal:controller.signal};
+    try{
+      if(!folderId){
+        const folders=await drive.findFoldersByName('AI-Radio-Episodes');
+        if(episodeScan!==controller)return;
+        if(folders.length!==1){
+          message.textContent=folders.length?'同名のフォルダが複数あります。番組フォルダのURLを指定してください。'
+            :'AI-Radio-Episodes が見つかりません。非公開Driveにフォルダを作り、番組JSONを入れてください。';
+          return;
+        }
+        folderId=folders[0].id;
+      }
+      const {files,limited}=await drive.listEpisodeFiles(folderId,options);
+      const latest=new Map();
+      let skipped=0;
+      for(const file of files){
+        if(episodeScan!==controller)return;
+        try{
+          const entry=episodes.parse(await drive.readEpisodeFile(file.id,options));
+          const previous=latest.get(entry.episode_id);
+          if(!previous||entry.revision>previous.revision)latest.set(entry.episode_id,entry);
+        }catch(error){
+          if(['auth_missing','auth_expired','http_401','network','timeout','cancelled'].includes(error.code))throw error;
+          skipped++;
+        }
+      }
+      if(episodeScan!==controller)return;
+      episodeEntries=[...latest.values()].sort((a,b)=>b.air_date.localeCompare(a.air_date)||a.title.localeCompare(b.title,'ja'));
+      message.textContent=`再生可能な番組 ${episodeEntries.length}件${skipped?` · 対象外または読めないJSON ${skipped}件`:''}${limited?' · 更新日時の新しい候補30件を確認':''}`;
+    }catch(error){
+      if(episodeScan!==controller)return;
+      message.textContent=playbackError(error).message;
+    }finally{
+      if(episodeScan===controller){episodeScan=null;renderEpisodeList();}
+    }
+  }
+  async function loadEpisode(){
+    if(programPreparation||episodeScan)return;
+    const selected=el('episode-select').value;
+    const entry=selected===''?null:episodeEntries[Number(selected)];
+    const message=el('episode-message');
+    if(!entry){message.textContent='一覧から番組を選んでください。';return;}
+    const controller=new AbortController();
+    programPreparation={controller,message};
+    refreshProgramMusic();
+    message.textContent='番組の音源を確認しています…';
+    try{
+      const files=new Map();
+      const tracks=[];
+      for(const segment of entry.segments){
+        if(programPreparation?.controller!==controller)return;
+        if(!files.has(segment.file_id))files.set(segment.file_id,
+          await drive.audioFile(segment.file_id,{signal:controller.signal}));
+        const file=files.get(segment.file_id);
+        if(file.size>drive.MAX_BLOB_BYTES)throw Object.assign(new Error('128MBを超える音源があるため、この番組を読み込めません。'),{code:'audio_size'});
+        tracks.push({...file,title:segment.title,kind:segment.kind});
+      }
+      if(programPreparation?.controller!==controller)return;
+      openProgram(tracks,entry.title);
+      message.textContent=`番組を準備しました（${tracks.length}区間）。「再生」または「全区間を事前取得」を押してください。`;
+      log(`episode_ready: ${tracks.length}区間`);
+    }catch(error){
+      if(programPreparation?.controller===controller)message.textContent=playbackError(error).message;
+    }finally{
+      if(programPreparation?.controller===controller){controller.abort();programPreparation=null;}
       refreshProgramMusic();
     }
   }
@@ -595,6 +738,11 @@
   }
   function onDisconnect(){
     driveSession++;
+    episodeScan?.abort();episodeScan=null;episodeEntries=[];
+    scannedLibraryId='';
+    libraryScannedAt='';
+    el('episode-folder').value='';el('episode-message').textContent='';
+    renderEpisodeList();
     serial++;
     resetAudio();playingIntent=false;loading=false;
     const currentToken=drive.hasToken()?drive.getToken():'';
@@ -647,6 +795,8 @@
       catch(e){log(`楽曲DB同期失敗（再生機能は継続）: ${e.message}`);}
       if(driveSession!==session)return;
       driveTracks=result.tracks;
+      scannedLibraryId=folderId;
+      libraryScannedAt=new Date().toISOString();
       refreshProgramMusic();
       safeSetStorage(savedFolderKey,folderId);el('folder-id').value=folderId;
       el('drive-mode').disabled=!driveTracks.length;
@@ -667,6 +817,10 @@
   el('local').addEventListener('click',()=>el('files').click());
   el('drive-mode').addEventListener('click',switchDrive);
   el('load-program').addEventListener('click',()=>void loadProgram());
+  el('list-episodes').addEventListener('click',()=>void listEpisodes());
+  el('load-episode').addEventListener('click',()=>void loadEpisode());
+  el('export-test-manifest').addEventListener('click',exportTestManifest);
+  el('export-catalog').addEventListener('click',exportCatalog);
   el('program-save-talk').addEventListener('click',saveTestTalk);
   el('program-clear-talk').addEventListener('click',clearTestTalk);
   el('program-download').addEventListener('click',()=>void downloadProgram());
@@ -740,7 +894,7 @@
   restoreTestTalk();
   el('queue').replaceChildren();
   render();
-  log('Prototype 0.3.4 起動（試験トークの保存）');
+  log('Prototype 0.4.0 起動（番組一覧と楽曲カタログ）');
   void loadMusicRecords();
   void loadPreferences();
   if('serviceWorker' in navigator){

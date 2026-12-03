@@ -10,15 +10,15 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
-  <title>My AI Radio | Prototype 0.3.4</title>
+  <title>My AI Radio | Prototype 0.4.0</title>
 </head>
 <body>
 <main class="shell">
-<header><div class="logo">◉ <span>MY AI RADIO</span></div><span class="phase">PROTOTYPE 0.3.4</span></header>
+<header><div class="logo">◉ <span>MY AI RADIO</span></div><span class="phase">PROTOTYPE 0.4.0</span></header>
 <section class="hero">
   <p class="eyebrow">DRIVE CONNECTION TEST</p>
   <h1>Googleドライブのトークと曲を<br>iPhoneで聴く。</h1>
-  <p>試験番組を先に取得して、通信を切った状態でもiPhoneで最後まで聴けるか確認する試験版です。</p>
+  <p>非公開Driveの番組を選んで再生できます。事前取得した番組は、通信を切った状態でもこのページで聴けます。</p>
   <div class="indicators"><span id="net">接続確認中</span><span id="mode">ブラウザ版</span><span id="state">待機中</span></div>
 </section>
 <section class="panel" aria-label="Google Drive接続">
@@ -33,6 +33,16 @@
   <div id="folder-chooser" class="folder-chooser" hidden><label for="folder-select" class="field-label">同名フォルダが複数あります。選択してください</label><select id="folder-select" class="field"></select><button type="button" class="action" id="confirm-folder">このフォルダを使う</button></div>
   <p id="drive-message" class="note" role="status">Google Cloudの設定後に接続できます。設定手順は同梱READMEを参照してください。</p>
   <p class="hint">この試作版の認証は手動です。曲を公共公開する必要はありません。Googleの認証画面で拒否される場合はテストユーザーの登録を確認してください。</p>
+</section>
+<section class="panel" aria-labelledby="episode-heading">
+  <h3 id="episode-heading">番組一覧</h3>
+  <label class="field-label" for="episode-folder">番組フォルダのURLまたはID（任意）</label>
+  <input id="episode-folder" class="field" type="text" autocomplete="off" spellcheck="false" placeholder="空欄なら AI-Radio-Episodes を検索">
+  <div class="field-actions"><button id="list-episodes" type="button" class="action">番組一覧を取得</button></div>
+  <label class="field-label" for="episode-select">番組を選択</label>
+  <select id="episode-select" class="field" disabled><option value="">番組を選択</option></select>
+  <div class="field-actions"><button id="load-episode" type="button" class="action" disabled>選んだ番組を読み込む</button></div>
+  <p id="episode-message" class="note" role="status"></p>
 </section>
 <section class="panel" aria-labelledby="program-heading">
   <h3 id="program-heading">試験番組を準備</h3>
@@ -52,9 +62,13 @@
   <div class="field-actions">
     <label><input id="program-repeat" type="checkbox"> 冒頭トークと曲をもう一度再生（5区間）</label>
   </div>
-  <div class="field-actions"><button id="load-program" class="action" type="button" disabled>試験番組を読み込む</button></div>
+  <div class="field-actions">
+    <button id="load-program" class="action" type="button" disabled>試験番組を読み込む</button>
+    <button id="export-test-manifest" class="action ghost" type="button" disabled>試験番組をJSONに保存</button>
+  </div>
   <p id="program-message" class="note" role="status"></p>
-  <div id="program-download-panel" hidden>
+</section>
+<section id="program-download-panel" class="panel" aria-label="番組の事前取得" hidden>
     <div class="field-actions">
       <button id="program-download" class="action" type="button">全区間を事前取得</button>
       <button id="program-download-cancel" class="action ghost" type="button" disabled>事前取得を中止</button>
@@ -62,7 +76,6 @@
     <p id="program-download-progress" class="note" role="status"></p>
     <p id="program-download-message" class="note" role="status"></p>
     <p class="hint">停止中に最大64 MiBまで取得できます。通信を切るときは、全区間の取得完了を確認し、このページを開いたままにしてください。</p>
-  </div>
 </section>
 <section class="panel" aria-label="再生操作">
   <div class="now"><div class="cover">♫</div><div><div class="overline">NOW PLAYING</div><h2 id="track-title">まだ再生していません</h2><p id="track-kind">音源を選択してください</p></div></div>
@@ -74,13 +87,19 @@
   <p class="hint">試験番組は互換モードで再生します。音源全体を取得して再生し、25MB以下の次区間を先読みします。通常の楽曲再生ではRange診断も選べます。</p>
 </section>
 <section class="panel"><div class="section-title"><h3>楽曲タグ管理（試作）</h3><button id="music-meta-refresh" class="text-btn" type="button">表示更新</button></div><p id="music-meta-status" class="hint">タグ情報を読み込み中…</p><p id="music-meta-help" class="hint">Drive未接続でも保存済み件数を表示します。</p><p class="hint">曲を互換モードで再生するとタグを解析し、IndexedDBへ保存します。Google Driveを再走査するとファイルID・更新日時を使って差分を確認します。選曲除外は曲単位で端末に保存されます。Driveの元ファイルは変更・削除しません。</p></section>
-<section class="panel"><div class="section-title"><h3>再生キュー</h3><span id="queue-count">3項目</span></div><label for="filter" class="field-label">曲名・フォルダ名で検索</label><input id="filter" class="field" type="search" placeholder="曲名・アーティスト名"><p id="queue-summary" class="queue-limit"></p><ol id="queue"></ol><p id="library-info" class="hint">Googleドライブの楽曲一覧はまだ取得していません。</p></section>
+<section class="panel"><div class="section-title"><h3 id="queue-heading">再生キュー</h3><span id="queue-count">3項目</span></div><label for="filter" class="field-label">曲名・フォルダ名で検索</label><input id="filter" class="field" type="search" placeholder="曲名・アーティスト名"><p id="queue-summary" class="queue-limit"></p><ol id="queue"></ol><p id="library-info" class="hint">Googleドライブの楽曲一覧はまだ取得していません。</p></section>
+<section class="panel" aria-labelledby="export-catalog-heading">
+  <h3 id="export-catalog-heading">制作カタログ用の楽曲一覧</h3>
+  <p class="hint">楽曲一覧の取得後、Windowsの制作PCで使うJSONを書き出せます。ファイルIDを含むため、非公開で保管してください。</p>
+  <button id="export-catalog" class="action ghost" type="button" disabled>楽曲一覧をJSONに保存</button>
+</section>
 <section class="panel"><div class="section-title"><h3>動作ログ</h3><button id="clear" type="button" class="text-btn">ログ消去</button></div><p class="hint">アクセストークンはログに記録しません（曲名とフォルダ名は表示します）。画面OFF中の切り替わりも確認してください。</p><div id="log" role="log" aria-live="polite"></div><button type="button" class="text-btn" id="copy">ログをコピー</button></section>
-<footer>My AI Radio · Prototype 0.3.4</footer>
+<footer>My AI Radio · Prototype 0.4.0</footer>
 </main>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="drive.js" defer></script>
+<script src="drive.js?v=040" defer></script>
 <script src="metadata.js" defer></script>
-<script src="app.js?v=034" defer></script>
+<script src="episodes.js?v=040" defer></script>
+<script src="app.js?v=040" defer></script>
 </body>
 </html>

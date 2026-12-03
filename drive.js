@@ -10,6 +10,7 @@
   const MAX_BLOB_BYTES = 128 * 1024 * 1024;
   const DOWNLOAD_TIMEOUT_MS = 90000;
   const FILE_ID = /^[\w-]{8,200}$/;
+  const MAX_MANIFEST_BYTES=64*1024;
   const MIME_BY_EXT = {mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',flac:'audio/flac',wav:'audio/wav',aif:'audio/aiff',aiff:'audio/aiff',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg'};
   let token = '';
   let expiry = 0;
@@ -125,6 +126,46 @@
     if(file.capabilities?.canDownload===false)throw driveError('http_403','指定したファイルのダウンロードが許可されていません。');
     return {id,name:file.name,size:Number(file.size)||0,mimeType:fileMime(file),source:'drive'};
   }
+  async function listEpisodeFiles(folderId,{signal}={}){
+    if(!FILE_ID.test(folderId))throw driveError('invalid_folder','番組フォルダのURLを確認してください。');
+    return withTimeout(signal,async requestSignal=>{
+      const url=new URL(API);
+      url.searchParams.set('q',`'${escapeQuery(folderId)}' in parents and trashed = false and name contains '.json'`);
+      url.searchParams.set('fields','nextPageToken,incompleteSearch,files(id,name,size,capabilities(canDownload))');
+      url.searchParams.set('orderBy','modifiedTime desc');
+      url.searchParams.set('pageSize','30');
+      const response=await api(url.toString(),{signal:requestSignal});
+      let result;
+      try{result=await response.json();}
+      catch(error){
+        if(error.name==='SyntaxError')throw driveError('drive_response','Driveから正しい番組一覧を取得できませんでした。');
+        throw transportError(error,requestSignal);
+      }
+      if(result?.incompleteSearch||!Array.isArray(result?.files))throw driveError('drive_response','Driveの番組検索結果が不完全です。再試行してください。');
+      return {files:result.files.filter(file=>typeof file?.id==='string' && FILE_ID.test(file.id) && /\.json$/i.test(file.name) &&
+        file.capabilities?.canDownload!==false && Number(file.size||0)<=MAX_MANIFEST_BYTES),
+        limited:Boolean(result.nextPageToken)};
+    });
+  }
+  async function readEpisodeFile(id,{signal}={}){
+    if(!FILE_ID.test(id))throw driveError('invalid_file','番組ファイルを読み込めません。');
+    return withTimeout(signal,async requestSignal=>{
+      const response=await api(`${API}/${encodeURIComponent(id)}?alt=media`,{signal:requestSignal});
+      if(Number(response.headers.get('content-length'))>MAX_MANIFEST_BYTES){
+        void response.body?.cancel().catch(()=>{});
+        throw driveError('audio_size','番組ファイルが64 KiBを超えています。');
+      }
+      let bytes;
+      try{bytes=await readBoundedMedia(response,MAX_MANIFEST_BYTES);}
+      catch(error){
+        if(error.code==='audio_size')throw driveError('audio_size','番組ファイルが64 KiBを超えています。');
+        if(error.code==='drive_response')throw error;
+        throw transportError(error,requestSignal);
+      }
+      try{return JSON.parse((await bytes.text()).replace(/^\uFEFF/,''));}
+      catch{throw driveError('invalid_manifest','番組ファイルのJSONを読み込めません。');}
+    });
+  }
   async function download(track,{signal,maxBytes}={}){
     const limit=Math.min(maxBytes??MAX_BLOB_BYTES,MAX_BLOB_BYTES);
     if(limit<=0 || track.size>limit)throw driveError('audio_size','音声ファイルが取得上限を超えています。');
@@ -185,5 +226,6 @@
     if(match)return match[1];
     return /^[\w-]{8,200}$/.test(s)?s:'';
   }
-  global.RadioDrive={setToken,clearToken,hasToken,getToken,findFoldersByName,scan,download,audioFile,extractFileId,extractFolderId,MAX_BLOB_BYTES};
+  global.RadioDrive={setToken,clearToken,hasToken,getToken,findFoldersByName,scan,download,audioFile,
+    listEpisodeFiles,readEpisodeFile,extractFileId,extractFolderId,MAX_BLOB_BYTES};
 })(window);
