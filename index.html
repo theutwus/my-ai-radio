@@ -10,15 +10,15 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
-  <title>My AI Radio | Prototype 0.3.2</title>
+  <title>My AI Radio | Prototype 0.3.3</title>
 </head>
 <body>
 <main class="shell">
-<header><div class="logo">◉ <span>MY AI RADIO</span></div><span class="phase">PROTOTYPE 0.3.2</span></header>
+<header><div class="logo">◉ <span>MY AI RADIO</span></div><span class="phase">PROTOTYPE 0.3.3</span></header>
 <section class="hero">
   <p class="eyebrow">DRIVE CONNECTION TEST</p>
   <h1>Googleドライブのトークと曲を<br>iPhoneで聴く。</h1>
-  <p>短いトークと楽曲を組み合わせ、iPhoneの画面OFFで区間を切り替えられるか確認する試験版です。</p>
+  <p>試験番組を先に取得して、通信を切った状態でもiPhoneで最後まで聴けるか確認する試験版です。</p>
   <div class="indicators"><span id="net">接続確認中</span><span id="mode">ブラウザ版</span><span id="state">待機中</span></div>
 </section>
 <section class="panel" aria-label="Google Drive接続">
@@ -48,6 +48,15 @@
   </div>
   <div class="field-actions"><button id="load-program" class="action" type="button" disabled>試験番組を読み込む</button></div>
   <p id="program-message" class="note" role="status"></p>
+  <div id="program-download-panel" hidden>
+    <div class="field-actions">
+      <button id="program-download" class="action" type="button">全区間を事前取得</button>
+      <button id="program-download-cancel" class="action ghost" type="button" disabled>事前取得を中止</button>
+    </div>
+    <p id="program-download-progress" class="note" role="status"></p>
+    <p id="program-download-message" class="note" role="status"></p>
+    <p class="hint">停止中に最大64 MiBまで取得できます。通信を切るときは、全区間の取得完了を確認し、このページを開いたままにしてください。</p>
+  </div>
 </section>
 <section class="panel" aria-label="再生操作">
   <div class="now"><div class="cover">♫</div><div><div class="overline">NOW PLAYING</div><h2 id="track-title">まだ再生していません</h2><p id="track-kind">音源を選択してください</p></div></div>
@@ -61,7 +70,7 @@
 <section class="panel"><div class="section-title"><h3>楽曲タグ管理（試作）</h3><button id="music-meta-refresh" class="text-btn" type="button">表示更新</button></div><p id="music-meta-status" class="hint">タグ情報を読み込み中…</p><p id="music-meta-help" class="hint">Drive未接続でも保存済み件数を表示します。</p><p class="hint">曲を互換モードで再生するとタグを解析し、IndexedDBへ保存します。Google Driveを再走査するとファイルID・更新日時を使って差分を確認します。選曲除外は曲単位で端末に保存されます。Driveの元ファイルは変更・削除しません。</p></section>
 <section class="panel"><div class="section-title"><h3>再生キュー</h3><span id="queue-count">3項目</span></div><label for="filter" class="field-label">曲名・フォルダ名で検索</label><input id="filter" class="field" type="search" placeholder="曲名・アーティスト名"><p id="queue-summary" class="queue-limit"></p><ol id="queue"></ol><p id="library-info" class="hint">Googleドライブの楽曲一覧はまだ取得していません。</p></section>
 <section class="panel"><div class="section-title"><h3>動作ログ</h3><button id="clear" type="button" class="text-btn">ログ消去</button></div><p class="hint">アクセストークンはログに記録しません（曲名とフォルダ名は表示します）。画面OFF中の切り替わりも確認してください。</p><div id="log" role="log" aria-live="polite"></div><button type="button" class="text-btn" id="copy">ログをコピー</button></section>
-<footer>My AI Radio · Prototype 0.3.2</footer>
+<footer>My AI Radio · Prototype 0.3.3</footer>
 </main>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="drive.js" defer></script>

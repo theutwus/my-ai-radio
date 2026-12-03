@@ -125,9 +125,10 @@
     if(file.capabilities?.canDownload===false)throw driveError('http_403','指定したファイルのダウンロードが許可されていません。');
     return {id,name:file.name,size:Number(file.size)||0,mimeType:fileMime(file),source:'drive'};
   }
-  async function download(track,{signal}={}){
-    if(track.size > MAX_BLOB_BYTES)throw driveError('audio_size','音声ファイルが128MBを超えています。');
-    return withTimeout(signal,requestSignal=>downloadMedia(track,requestSignal));
+  async function download(track,{signal,maxBytes}={}){
+    const limit=Math.min(maxBytes??MAX_BLOB_BYTES,MAX_BLOB_BYTES);
+    if(limit<=0 || track.size>limit)throw driveError('audio_size','音声ファイルが取得上限を超えています。');
+    return withTimeout(signal,requestSignal=>downloadMedia(track,requestSignal,limit,maxBytes!==undefined));
   }
   async function withTimeout(signal,request){
     const controller=new AbortController();
@@ -142,21 +143,40 @@
     }
     finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
   }
-  async function downloadMedia(track,signal){
+  async function downloadMedia(track,signal,limit,bounded){
     const url=`${API}/${encodeURIComponent(track.id)}?alt=media`;
     const res=await api(url,{signal});
     const length=Number(res.headers.get('content-length')||0);
-    if(length>MAX_BLOB_BYTES){void res.body?.cancel().catch(()=>{});throw driveError('audio_size','音声ファイルが128MBを超えるため取得を中断しました。');}
+    if(length>limit){void res.body?.cancel().catch(()=>{});throw driveError('audio_size','音声ファイルが取得上限を超えています。');}
     // 0.2.0 compatible mode fetches the whole selected file, not byte-range playback.
     let blob;
-    try{blob=await res.blob();}
-    catch(error){throw transportError(error,signal);}
+    try{blob=bounded?await readBoundedMedia(res,limit):await res.blob();}
+    catch(error){if(error.code==='audio_size'||error.code==='drive_response')throw error;throw transportError(error,signal);}
     if(signal.aborted)throw transportError(null,signal);
-    if(blob.size>MAX_BLOB_BYTES)throw driveError('audio_size','音声ファイルが128MBを超えています。');
+    if(blob.size>limit)throw driveError('audio_size','音声ファイルが取得上限を超えています。');
     if(blob.size===0 || /^(?:text\/|application\/(?:json|xml|vnd\.google-apps))/i.test(blob.type)){
       throw driveError('invalid_audio','取得したファイルは空か、音声として再生できない形式です。');
     }
     return new Blob([blob],{type:track.mimeType||blob.type||'application/octet-stream'});
+  }
+  async function readBoundedMedia(response,limit){
+    const reader=response.body?.getReader();
+    if(!reader)throw driveError('drive_response','このブラウザーでは容量を確認しながら取得できません。');
+    const chunks=[];
+    let size=0;
+    try{
+      while(true){
+        const {done,value}=await reader.read();
+        if(done)break;
+        size+=value.byteLength;
+        if(size>limit){
+          void reader.cancel().catch(()=>{});
+          throw driveError('audio_size','音声ファイルが取得上限を超えています。');
+        }
+        chunks.push(value);
+      }
+      return new Blob(chunks,{type:response.headers.get('content-type')||''});
+    }finally{reader.releaseLock();}
   }
   function extractFolderId(input){
     const s=String(input||'').trim();

@@ -16,6 +16,7 @@
   const lines = [];
   const savedClientIdKey = 'ai-radio-oauth-client-id-v1';
   const savedFolderKey = 'ai-radio-folder-id-v1';
+  const PROGRAM_MAX_BYTES=64*1024*1024;
   let queue=samples.map(item=>({...item}));
   let driveTracks=[];
   let activeSource='sample';
@@ -32,6 +33,8 @@
   let cacheEpoch=0;
   let driveSession=0;
   let programPreparation=null;
+  let programDownload=null;
+  let keepProgramCache=false;
   let lastPlaybackMode='compatible';
   let rangeFallbackUsed=false;
   let rangeFallbackScheduled=false;
@@ -82,7 +85,8 @@
       : current?.kind||'音源を選択してください';
     el('queue-count').textContent=`${queue.length}項目`;
     el('toggle').textContent=loading?'読み込み中…':audio.paused?'▶ 再生':'Ⅱ 一時停止';
-    el('toggle').disabled=loading||!queue.length;
+    el('toggle').disabled=loading||!queue.length||Boolean(programDownload);
+    el('prev').disabled=el('next').disabled=Boolean(programDownload);
     el('state').textContent=loading?'読込中':audio.paused?'停止中':'再生中';
     const term=el('filter').value.trim().toLocaleLowerCase();
     el('queue').replaceChildren();
@@ -101,7 +105,7 @@
       if(x.path){const small=document.createElement('small');small.textContent=x.path;name.append(small);}
       if(x.segmentId){const small=document.createElement('small');small.textContent=`${segmentLabel(x)} · ${cacheStatus(x)}`;name.append(small);}
       const btn=document.createElement('button');btn.type='button';btn.textContent=x.segmentId?'この区間から':'この曲から';
-      btn.disabled=isExcluded(x);
+      btn.disabled=isExcluded(x)||Boolean(programDownload);
       btn.addEventListener('click',()=>{if(isExcluded(x))return;playingIntent=true;void activate(i,true);});
       li.append(num,name,btn);
       if(isCatalogTrack(x)){
@@ -114,12 +118,30 @@
     });
     const suffix=shown<matched?`（先頭${shown}曲を表示・検索で絞り込み）`:'';
     el('queue-summary').textContent=term?`検索結果 ${matched}曲 ${suffix}`:`${queue.length}項目 ${suffix}`;
+    renderProgramDownload();
     updateMedia();
+  }
+  function renderProgramDownload(){
+    const isProgram=activeSource==='program';
+    el('program-download-panel').hidden=!isProgram;
+    el('program-download-cancel').disabled=!programDownload;
+    if(!isProgram)return;
+    const ready=queue.filter(track=>cached.has(track.id)).length;
+    const bytes=programCacheBytes();
+    const complete=ready===queue.length && keepProgramCache && !programDownload;
+    const state=programDownload?'事前取得中':complete?'全区間の取得完了':'取得済み';
+    el('program-download-progress').textContent=`${state} ${ready}/${queue.length}区間（${(bytes/1024/1024).toFixed(1)} MiB）`;
+    el('program-download').disabled=Boolean(programDownload)||!audio.paused||loading||inFlight.size>0||complete;
+  }
+  function programCacheBytes(){
+    let bytes=0;
+    for(const entry of cached.values())bytes+=entry.size;
+    return bytes;
   }
   function updateMedia(){
     if(!('mediaSession' in navigator)||!queue[index])return;
     try{
-      navigator.mediaSession.metadata=new MediaMetadata({title:queue[index].title,artist:queue[index].source==='drive'?'My AI Radio / Google Drive':'My AI Radio',album:'Prototype 0.3.2'});
+      navigator.mediaSession.metadata=new MediaMetadata({title:queue[index].title,artist:queue[index].source==='drive'?'My AI Radio / Google Drive':'My AI Radio',album:'Prototype 0.3.3'});
       navigator.mediaSession.playbackState=audio.paused?'paused':'playing';
     }catch(e){log(`MediaSession: ${e.message}`);}
   }
@@ -128,10 +150,13 @@
     // Cancel downloads before releasing object URLs. A finished download from a
     // previous queue must never repopulate the next queue's private media cache.
     cacheEpoch++;
+    programDownload=null;
+    keepProgramCache=false;
+    el('program-download-message').textContent='';
     if(activeSource==='program' && inFlight.size)log(`queue_cancelled: 取得中の音源 ${inFlight.size}件`);
     for(const job of inFlight.values())job.abort.abort();
     inFlight.clear();
-    for(const url of cached.values())URL.revokeObjectURL(url);
+    for(const entry of cached.values())URL.revokeObjectURL(entry.url);
     cached.clear();
   }
   function resetAudio(){
@@ -218,6 +243,59 @@
       refreshProgramMusic();
     }
   }
+  async function downloadProgram(){
+    if(activeSource!=='program'||programDownload||!audio.paused||loading||inFlight.size)return;
+    const unique=new Map(queue.map(track=>[track.id,track]));
+    const missing=[...unique.values()].filter(track=>!cached.has(track.id));
+    const message=el('program-download-message');
+    if(missing.some(track=>!Number.isSafeInteger(track.size)||track.size<=0)){
+      message.textContent='サイズが不明な音源があるため事前取得できません。';
+      return;
+    }
+    const total=missing.reduce((sum,track)=>sum+track.size,programCacheBytes());
+    if(total>PROGRAM_MAX_BYTES){
+      message.textContent='番組が事前取得の上限（64 MiB）を超えています。短い音源を選んでください。';
+      return;
+    }
+    const controller=new AbortController();
+    programDownload=controller;
+    keepProgramCache=true;
+    playingIntent=false;
+    message.textContent='';
+    log(`program_download_start: ${queue.length}区間、未取得の音源 ${missing.length}件`);
+    try{
+      for(const track of missing){
+        const maxBytes=PROGRAM_MAX_BYTES-programCacheBytes();
+        const pending=ensureBlob(track,{abort:controller,maxBytes});
+        render();
+        await pending;
+        if(programDownload!==controller)return;
+      }
+      if(programDownload!==controller)return;
+      log(`program_download_complete: ${queue.length}区間`);
+    }catch(error){
+      if(programDownload!==controller)return;
+      const {code,message:detail}=playbackError(error);
+      keepProgramCache=false;
+      trimCache();
+      message.textContent=code==='audio_size'?'番組が事前取得の上限（64 MiB）を超えました。短い音源を選んでください。':detail;
+      log(`program_download_failed: ${code}`);
+    }finally{
+      if(programDownload===controller){programDownload=null;render();}
+    }
+  }
+  function cancelProgramDownload(){
+    if(!programDownload)return;
+    const controller=programDownload;
+    programDownload=null;
+    controller.abort();
+    for(const [id,job] of inFlight)if(job.abort===controller)inFlight.delete(id);
+    keepProgramCache=false;
+    trimCache();
+    el('program-download-message').textContent='事前取得を中止しました。';
+    log('program_download_cancelled');
+    render();
+  }
   function sendTokenToSW(){
     if(!('serviceWorker' in navigator)||!drive.hasToken())return;
     const message={type:'DRIVE_TOKEN',token:drive.getToken()};
@@ -229,16 +307,18 @@
     try{navigator.serviceWorker.controller?.postMessage({type:'CLEAR_TOKEN'});}catch{}
     navigator.serviceWorker.ready.then(reg=>{try{reg.active?.postMessage({type:'CLEAR_TOKEN'});}catch{}}).catch(()=>{});
   }
-  function ensureBlob(track){
-    if(cached.has(track.id))return Promise.resolve(cached.get(track.id));
+  function ensureBlob(track,{abort=new AbortController(),maxBytes}={}){
+    if(cached.has(track.id))return Promise.resolve(cached.get(track.id).url);
     if(inFlight.has(track.id))return inFlight.get(track.id).promise;
+    if(navigator.onLine===false){
+      return Promise.reject(Object.assign(new Error('通信がオフラインです。接続を戻して、この区間を再試行してください。'),{code:'offline'}));
+    }
     const epoch=cacheEpoch;
-    const abort=new AbortController();
     const promise=(async()=>{
-      const blob=await drive.download(track,{signal:abort.signal});
-      if(epoch!==cacheEpoch)throw Object.assign(new Error('音源一覧を切り替えたため取得を中断しました。'),{code:'queue_cancelled'});
+      const blob=await drive.download(track,{signal:abort.signal,maxBytes});
+      if(epoch!==cacheEpoch||abort.signal.aborted)throw Object.assign(new Error('音源の取得を中断しました。'),{code:'queue_cancelled'});
       const url=URL.createObjectURL(blob);
-      cached.set(track.id,url);
+      cached.set(track.id,{url,size:blob.size});
       // Reuse bytes already downloaded for playback. No separate 107-file crawl.
       if(isCatalogTrack(track))void analyzeTrack(track,blob);
       return url;
@@ -296,14 +376,15 @@
     finally{metaJobs.delete(track.id);}
   }
   function trimCache(){
+    if(activeSource==='program'&&keepProgramCache)return;
     const currentId=queue[index]?.id;
     const nextId=queue[nextPlayableIndex()]?.id;
-    for(const [id,url] of cached.entries()){
+    for(const [id,{url}] of cached.entries()){
       if(id!==currentId && id!==nextId && audio.getAttribute('src')!==url){cached.delete(id);URL.revokeObjectURL(url);}
     }
   }
   function prefetchNext(){
-    if(!compatibleMode())return;
+    if(!compatibleMode()||programDownload)return;
     const upcoming=queue[nextPlayableIndex()];
     if(upcoming?.source!=='drive'||upcoming.size>25*1024*1024||
       (upcoming.segmentId && !upcoming.size)||cached.has(upcoming.id)||inFlight.has(upcoming.id))return;
@@ -378,6 +459,7 @@
     render();
   }
   async function activate(nextIndex,autoplay){
+    if(programDownload)return;
     if(nextIndex<0||nextIndex>=queue.length){playingIntent=false;audio.pause();loading=false;render();return;}
     const requestNumber=++serial;
     rangeFallbackUsed=false;
@@ -398,7 +480,7 @@
       }
       // A cached blob can be installed without waiting for a network promise.
       // This is especially important for audio transitions while iPhone is locked.
-      const immediate=compatibleMode()?cached.get(track.id):null;
+      const immediate=compatibleMode()?cached.get(track.id)?.url:null;
       if(immediate && track.segmentId)log(`cache_hit: ${segmentLabel(track)}`);
       // With a cached URL, play() is still invoked in the original tap/ended handler.
       const pending=immediate?null:mediaUrl(track);
@@ -429,12 +511,13 @@
     }
   }
   async function play(){
-    if(!queue.length)return;
+    if(!queue.length||programDownload)return;
     if(audio.getAttribute('src')&&!loading && !audio.error){const started=beginPlay();prefetchNext();await started;return;}
     await activate(index,true);
   }
   function previousPlayable(){let target=index-1;while(target>=0&&isExcluded(queue[target]))target--;return target>=0?target:index;}
   async function next(){
+    if(programDownload)return;
     const target=nextPlayableIndex();
     if(target<0){playingIntent=false;audio.pause();log('全音源の再生終了');render();return;}
     await activate(target,playingIntent);
@@ -547,6 +630,8 @@
   el('local').addEventListener('click',()=>el('files').click());
   el('drive-mode').addEventListener('click',switchDrive);
   el('load-program').addEventListener('click',()=>void loadProgram());
+  el('program-download').addEventListener('click',()=>void downloadProgram());
+  el('program-download-cancel').addEventListener('click',cancelProgramDownload);
   el('files').addEventListener('change',e=>{
     const files=Array.from(e.target.files||[]).filter(f=>f.type.startsWith('audio/')||/\.(mp3|aac|m4a|flac|wav|aif|aiff|ogg|oga|opus)$/i.test(f.name));
     if(!files.length){log('音声ファイルが選択されませんでした');return;}
@@ -615,7 +700,7 @@
   el('folder-id').value=safeGetStorage(savedFolderKey);
   el('queue').replaceChildren();
   render();
-  log('Prototype 0.3.2 起動（トークと楽曲の混在再生試験）');
+  log('Prototype 0.3.3 起動（試験番組の全区間事前取得）');
   void loadMusicRecords();
   void loadPreferences();
   if('serviceWorker' in navigator){
