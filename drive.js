@@ -8,6 +8,8 @@
   const MAX_FOLDERS = 3000;
   const MAX_TRACKS = 12000;
   const MAX_BLOB_BYTES = 128 * 1024 * 1024;
+  const DOWNLOAD_TIMEOUT_MS = 90000;
+  const FILE_ID = /^[\w-]{8,200}$/;
   const MIME_BY_EXT = {mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',flac:'audio/flac',wav:'audio/wav',aif:'audio/aiff',aiff:'audio/aiff',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg'};
   let token = '';
   let expiry = 0;
@@ -17,18 +19,33 @@
   }
   function clearToken() { token=''; expiry=0; }
   function hasToken(){return Boolean(token) && Date.now() < expiry;}
-  function getToken(){if(!hasToken()) throw new Error('Google接続の有効期限が切れました。「Googleに接続」で再認証してください。'); return token;}
+  function driveError(code, message) { return Object.assign(new Error(message), {code}); }
+  function getToken(){
+    if(!token)throw driveError('auth_missing','Googleに未接続です。「Googleに接続」を押してください。');
+    if(!hasToken())throw driveError('auth_expired','Google接続の有効期限が切れました。「Googleに接続」で再認証してください。');
+    return token;
+  }
   function fileMime(file) {const ext=(file.name.split('.').pop() || '').toLowerCase();return MIME_BY_EXT[ext] || (file.mimeType && file.mimeType.startsWith('audio/') ? file.mimeType : 'application/octet-stream');}
   function isAudio(file) {return file.mimeType?.startsWith('audio/') || AUDIO_EXT.test(file.name);}
   function escapeQuery(value){return String(value).replace(/\\/g,'\\\\').replace(/'/g,"\\'");}
   async function api(url, options={}){
-    const response = await fetch(url, {method:'GET',...options,cache:'no-store',headers:{Authorization:`Bearer ${getToken()}`, ...(options.headers||{})}});
-    if(!response.ok){let msg='';try{const payload=await response.json();msg=payload.error?.message || '';}catch{} 
-      if(response.status===401) throw new Error('Googleの認証が失効しました。再接続してください。');
-      if(response.status===403) throw new Error('Driveへのアクセスが拒否されました（403）。OAuth権限と共有設定を確認してください。 '+msg);
-      throw new Error(`Drive API ${response.status}: ${msg || response.statusText}`);
+    const authorization=getToken();
+    let response;
+    try{
+      response=await fetch(url,{method:'GET',...options,cache:'no-store',headers:{Authorization:`Bearer ${authorization}`,...(options.headers||{})}});
+    }catch(error){throw transportError(error,options.signal);}
+    if(response.status===401){
+      if(token===authorization)expiry=0;
+      throw driveError('http_401','Googleの認証が失効しました（401）。「Googleに接続」で再認証してください。');
     }
+    if(response.status===403)throw driveError('http_403','Driveでアクセスが拒否されました（403）。ファイルのアクセス権、ダウンロード制限、APIの利用上限を確認してください。');
+    if(!response.ok)throw driveError('drive_http',`Drive APIがエラーを返しました（HTTP ${response.status}）。`);
     return response;
+  }
+  function transportError(error,signal){
+    if(signal?.aborted && signal.reason?.code)return signal.reason;
+    if(signal?.aborted || error?.name==='AbortError')return driveError('cancelled','取得を中断しました。');
+    return driveError('network','Driveとの通信に失敗しました。ネット接続を確認してください。');
   }
   async function list(query){
     const all=[];
@@ -81,16 +98,64 @@
     tracks.sort((a,b)=>`${a.path}/${a.name}`.localeCompare(`${b.path}/${b.name}`,'ja'));
     return {tracks,folders:visited.size,skipped,rootName:info.name};
   }
+  function extractFileId(input){
+    const value=String(input||'').trim();
+    if(FILE_ID.test(value))return value;
+    try{
+      const url=new URL(value);
+      if(url.origin!=='https://drive.google.com')return '';
+      const id=url.pathname.match(/^\/file\/d\/([\w-]+)(?:\/|$)/)?.[1] ||
+        (url.pathname==='/open' ? url.searchParams.get('id') : '');
+      return id && FILE_ID.test(id) ? id : '';
+    }catch{return '';}
+  }
+  async function audioFile(id,{signal}={}){
+    if(!FILE_ID.test(id))throw driveError('invalid_audio','DriveファイルのURLまたはIDを確認してください。');
+    const url=new URL(`${API}/${encodeURIComponent(id)}`);
+    url.searchParams.set('fields','name,mimeType,size,trashed,capabilities(canDownload)');
+    const file=await withTimeout(signal,async requestSignal=>{
+      const response=await api(url.toString(),{signal:requestSignal});
+      try{return await response.json();}
+      catch(error){
+        if(error.name==='SyntaxError')throw driveError('drive_response','Driveから正しいファイル情報を取得できませんでした。');
+        throw transportError(error,requestSignal);
+      }
+    });
+    if(file.trashed || !file.name || !isAudio(file))throw driveError('invalid_audio','指定したファイルは利用可能な音声ファイルではありません。');
+    if(file.capabilities?.canDownload===false)throw driveError('http_403','指定したファイルのダウンロードが許可されていません。');
+    return {id,name:file.name,size:Number(file.size)||0,mimeType:fileMime(file),source:'drive'};
+  }
   async function download(track,{signal}={}){
-    if(track.size > MAX_BLOB_BYTES)throw new Error(`この曲は${Math.ceil(track.size/1024/1024)}MBです。試作版の安全上限（128MB）を超えています。`);
+    if(track.size > MAX_BLOB_BYTES)throw driveError('audio_size','音声ファイルが128MBを超えています。');
+    return withTimeout(signal,requestSignal=>downloadMedia(track,requestSignal));
+  }
+  async function withTimeout(signal,request){
+    const controller=new AbortController();
+    const cancel=()=>controller.abort(driveError('cancelled','取得を中断しました。'));
+    if(signal?.aborted)cancel();
+    else signal?.addEventListener('abort',cancel,{once:true});
+    const timer=setTimeout(()=>controller.abort(driveError('timeout','Driveからの取得がタイムアウトしました。')),DOWNLOAD_TIMEOUT_MS);
+    try{
+      const result=await request(controller.signal);
+      if(controller.signal.aborted)throw transportError(null,controller.signal);
+      return result;
+    }
+    finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);}
+  }
+  async function downloadMedia(track,signal){
     const url=`${API}/${encodeURIComponent(track.id)}?alt=media`;
     const res=await api(url,{signal});
     const length=Number(res.headers.get('content-length')||0);
-    if(length>MAX_BLOB_BYTES){res.body?.cancel();throw new Error('音声ファイルが128MBを超えるため取得を中断しました。');}
+    if(length>MAX_BLOB_BYTES){void res.body?.cancel().catch(()=>{});throw driveError('audio_size','音声ファイルが128MBを超えるため取得を中断しました。');}
     // 0.2.0 compatible mode fetches the whole selected file, not byte-range playback.
-    const blob=await res.blob();
-    if(blob.size>MAX_BLOB_BYTES)throw new Error('音声ファイルが128MBを超えています。');
-    if(blob.size===0)throw new Error('音声ファイルが空です。');
+    let blob;
+    try{blob=await res.blob();}
+    catch(error){throw transportError(error,signal);}
+    if(signal.aborted)throw transportError(null,signal);
+    if(blob.size>MAX_BLOB_BYTES)throw driveError('audio_size','音声ファイルが128MBを超えています。');
+    if(blob.size===0 || /^(?:text\/|application\/(?:json|xml|vnd\.google-apps))/i.test(blob.type)){
+      throw driveError('invalid_audio','取得したファイルは空か、音声として再生できない形式です。');
+    }
     return new Blob([blob],{type:track.mimeType||blob.type||'application/octet-stream'});
   }
   function extractFolderId(input){
@@ -100,5 +165,5 @@
     if(match)return match[1];
     return /^[\w-]{8,200}$/.test(s)?s:'';
   }
-  global.RadioDrive={setToken,clearToken,hasToken,getToken,findFoldersByName,scan,download,extractFolderId,MAX_BLOB_BYTES};
+  global.RadioDrive={setToken,clearToken,hasToken,getToken,findFoldersByName,scan,download,audioFile,extractFileId,extractFolderId,MAX_BLOB_BYTES};
 })(window);
