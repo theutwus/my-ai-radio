@@ -231,7 +231,7 @@
   function updateMedia(){
     if(!('mediaSession' in navigator)||!queue[index])return;
     try{
-      navigator.mediaSession.metadata=new MediaMetadata({title:queue[index].title,artist:queue[index].source==='drive'?'My AI Radio / Google Drive':'My AI Radio',album:episodeTitle||'Prototype 0.4.0'});
+      navigator.mediaSession.metadata=new MediaMetadata({title:queue[index].title,artist:queue[index].source==='drive'?'My AI Radio / Google Drive':'My AI Radio',album:episodeTitle||'Prototype 0.4.1'});
       navigator.mediaSession.playbackState=audio.paused?'paused':'playing';
     }catch(e){log(`MediaSession: ${e.message}`);}
   }
@@ -971,7 +971,7 @@
   restoreTestTalk();
   el('queue').replaceChildren();
   render();
-  log('Prototype 0.4.0 起動（番組一覧と楽曲カタログ）');
+  log('Prototype 0.4.1 起動（曲ごとの再生位置）');
   void loadMusicRecords();
   void loadPreferences();
   if('serviceWorker' in navigator){
