@@ -33,6 +33,8 @@
   let loading=false;
   let serial=0;
   let lastProgress=-1;
+  let positionEditorId=null;
+  let trackWindow=null;
   let oauthClient=null;
   let initialOAuthId='';
   let cached=new Map();
@@ -119,8 +121,52 @@
     } : {code:'drive_error',message:'音声の取得に失敗しました。'};
   }
   function segmentLabel(track){return `${track.segmentId} ${track.kind==='talk'?'トーク':'楽曲'}`;}
+  function positionKey(id){return `ai-radio-positions-v1:${id}`;}
+  function readPositions(id){
+    try{
+      const {start,end}=JSON.parse(safeGetStorage(positionKey(id)));
+      if((start===null || Number.isFinite(start) && start>=0) &&
+        (end===null || Number.isFinite(end) && end>(start??0)))return {start,end};
+    }catch{}
+    return {start:null,end:null};
+  }
+  function renderPositions(track){
+    const id=isCatalogTrack(track) && activeSource==='drive' && !isRangeTrack()?track.id:null;
+    el('track-positions').hidden=id===null;
+    const canCapture=id!==null && Boolean(audio.getAttribute('src')) && !loading &&
+      Number.isFinite(audio.duration) && audio.duration>0;
+    el('track-capture-start').disabled=el('track-capture-end').disabled=!canCapture;
+    if(positionEditorId===id)return;
+    positionEditorId=id;
+    if(id===null)return;
+    const {start,end}=readPositions(id);
+    el('track-start').value=start??'';
+    el('track-end').value=end??'';
+    el('track-positions-status').textContent='この端末に保存し、互換モードで次に曲を開くと反映します。';
+  }
+  function savePositions(reset=false){
+    if(positionEditorId===null)return;
+    const startField=el('track-start'), endField=el('track-end');
+    const start=reset || startField.value===''?null:Number(startField.value);
+    const end=reset || endField.value===''?null:Number(endField.value);
+    const duration=audio.getAttribute('src') && !loading && Number.isFinite(audio.duration)?audio.duration:Infinity;
+    const status=el('track-positions-status');
+    if(!reset && (startField.validity?.badInput || endField.validity?.badInput ||
+      (start!==null && (!Number.isFinite(start) || start<0 || start>=duration)) ||
+      (end!==null && (!Number.isFinite(end) || end<=(start??0) || end>duration)))){
+      status.textContent='曲の長さの範囲内で、開始より後の終了位置を指定してください。';
+      return;
+    }
+    try{
+      localStorage.setItem(positionKey(positionEditorId),JSON.stringify({start,end}));
+      if(reset){startField.value='';endField.value='';}
+      status.textContent=reset?'リセットしました。次に開くと曲全体を再生します。'
+        :'保存しました。次にこの曲を開くと反映します。';
+    }catch{status.textContent='端末に保存できませんでした。';}
+  }
   function render(){
     const current=queue[index];
+    renderPositions(current);
     el('track-title').textContent=current?.title||'再生する音源がありません';
     el('track-kind').textContent=current?.segmentId
       ? `${segmentLabel(current)} · ${cacheStatus(current)}`
@@ -204,6 +250,7 @@
     cached.clear();
   }
   function resetAudio(){
+    trackWindow=null;
     audio.pause();audio.removeAttribute('src');audio.load();
     el('seek').value='0';el('elapsed').textContent='0:00';el('duration').textContent='0:00';
   }
@@ -666,6 +713,10 @@
       if(pending && track.segmentId)render();
       const url=immediate||await pending;
       if(serial!==requestNumber){trimCache();return;}
+      if(isCatalogTrack(track) && activeSource==='drive' && !isRangeTrack()){
+        const {start,end}=readPositions(track.id);
+        if(start!==null || end!==null)trackWindow={start,end,finished:false};
+      }
       audio.src=url;audio.load();loading=false;
       render();
       if(track.segmentId)el('program-message').textContent='';
@@ -691,7 +742,7 @@
   }
   async function play(){
     if(!queue.length||programDownload)return;
-    if(audio.getAttribute('src')&&!loading && !audio.error){const started=beginPlay();prefetchNext();await started;return;}
+    if(audio.getAttribute('src')&&!loading && !audio.error && !trackWindow?.finished){const started=beginPlay();prefetchNext();await started;return;}
     await activate(index,true);
   }
   function previousPlayable(){let target=index-1;while(target>=0&&isExcluded(queue[target]))target--;return target>=0?target:index;}
@@ -835,13 +886,27 @@
     log(`ローカル音源 ${items.length}件を読み込み`);
     e.target.value='';
   });
+  audio.addEventListener('loadedmetadata',()=>{
+    if(trackWindow && trackWindow.start!==null && trackWindow.start<audio.duration){
+      audio.currentTime=trackWindow.start;
+    }
+    renderPositions(queue[index]);
+  });
   audio.addEventListener('ended',()=>{
+    if(audio.ended===false || trackWindow?.finished)return;
     const track=queue[index];
     log(track?.segmentId?`segment_ended: ${segmentLabel(track)} [${document.visibilityState}]`
       :`終了イベント: ${track?.title} [${document.visibilityState}]`);
     if(playingIntent)void next();
   });
   audio.addEventListener('timeupdate',()=>{
+    if(trackWindow && !trackWindow.finished && trackWindow.end!==null &&
+      playingIntent && !audio.paused && audio.currentTime>=trackWindow.end){
+      trackWindow.finished=true;
+      log(`設定した終了位置に到達: ${queue[index]?.title} [${document.visibilityState}]`);
+      void next();
+      return;
+    }
     el('elapsed').textContent=fmt(audio.currentTime);el('duration').textContent=fmt(audio.duration);
     if(Number.isFinite(audio.duration)&&audio.duration>0)el('seek').value=String(Math.floor(audio.currentTime/audio.duration*1000));
     if(Math.floor(audio.currentTime)!==lastProgress){lastProgress=Math.floor(audio.currentTime);if(lastProgress%10===0)log(`再生位置 ${fmt(audio.currentTime)} [${document.visibilityState}]`);}
@@ -859,7 +924,19 @@
       }
     }
   });
-  el('seek').addEventListener('change',e=>{if(Number.isFinite(audio.duration))audio.currentTime=Number(e.target.value)/1000*audio.duration;});
+  el('seek').addEventListener('change',e=>{
+    if(!Number.isFinite(audio.duration))return;
+    const start=trackWindow?.start<audio.duration?(trackWindow.start??0):0;
+    const end=Math.min(trackWindow?.end??audio.duration,audio.duration);
+    audio.currentTime=Math.max(start,Math.min(end,Number(e.target.value)/1000*audio.duration));
+  });
+  for(const edge of ['start','end']){
+    el(`track-capture-${edge}`).addEventListener('click',()=>{
+      if(!el(`track-capture-${edge}`).disabled)el(`track-${edge}`).value=String(Math.floor(audio.currentTime*10)/10);
+    });
+  }
+  el('track-save-positions').addEventListener('click',()=>savePositions());
+  el('track-reset-positions').addEventListener('click',()=>savePositions(true));
   el('clear').addEventListener('click',()=>{lines.length=0;el('log').textContent='';});
   el('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(lines.join('\n'));log('ログをコピーしました');}catch{log('ログコピー不可。ブラウザのコピー権限を確認してください。');}});
   el('connect').addEventListener('click',onConnect);

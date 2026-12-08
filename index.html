@@ -10,11 +10,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
-  <title>My AI Radio | Prototype 0.4.0</title>
+  <title>My AI Radio | Prototype 0.4.1</title>
 </head>
 <body>
 <main class="shell">
-<header><div class="logo">◉ <span>MY AI RADIO</span></div><span class="phase">PROTOTYPE 0.4.0</span></header>
+<header><div class="logo">◉ <span>MY AI RADIO</span></div><span class="phase">PROTOTYPE 0.4.1</span></header>
 <section class="hero">
   <p class="eyebrow">DRIVE CONNECTION TEST</p>
   <h1>Googleドライブのトークと曲を<br>iPhoneで聴く。</h1>
@@ -81,6 +81,17 @@
   <div class="now"><div class="cover">♫</div><div><div class="overline">NOW PLAYING</div><h2 id="track-title">まだ再生していません</h2><p id="track-kind">音源を選択してください</p></div></div>
   <audio id="player" preload="auto" playsinline></audio>
   <div class="progress"><span id="elapsed">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"><span id="duration">0:00</span></div>
+  <details id="track-positions" hidden>
+    <summary>この曲の開始・終了位置</summary>
+    <fieldset>
+      <legend>再生位置（秒）</legend>
+      <div class="position-row"><label for="track-start">開始</label> <input id="track-start" type="number" min="0" step="0.1" inputmode="decimal" placeholder="曲の先頭"> <button id="track-capture-start" class="text-btn" type="button">現在位置を開始に</button></div>
+      <div class="position-row"><label for="track-end">終了</label> <input id="track-end" type="number" min="0" step="0.1" inputmode="decimal" placeholder="曲の最後"> <button id="track-capture-end" class="text-btn" type="button">現在位置を終了に</button></div>
+      <button id="track-save-positions" class="text-btn" type="button">保存</button>
+      <button id="track-reset-positions" class="text-btn" type="button">リセット</button>
+    </fieldset>
+    <p id="track-positions-status" class="hint" role="status">この端末に保存し、互換モードで次に曲を開くと反映します。</p>
+  </details>
   <div class="controls"><button id="prev" type="button" aria-label="前の音源">◀◀</button><button class="primary" id="toggle" type="button">▶ 再生</button><button id="next" type="button" aria-label="次の音源">▶▶</button></div>
   <div class="secondary-controls"><button id="sample" class="chip active" type="button">テスト音源</button><button id="local" class="chip" type="button">端末音源</button><button id="drive-mode" class="chip" type="button" disabled>Googleドライブ</button><input id="files" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus" hidden></div>
   <div class="stream-choice"><label for="playback-mode">Driveの再生方式：</label><select id="playback-mode"><option value="compatible">互換モード（曲を受信してから再生）</option><option value="range">Range診断モード（失敗時は互換へ復帰）</option></select></div>
@@ -94,12 +105,12 @@
   <button id="export-catalog" class="action ghost" type="button" disabled>楽曲一覧をJSONに保存</button>
 </section>
 <section class="panel"><div class="section-title"><h3>動作ログ</h3><button id="clear" type="button" class="text-btn">ログ消去</button></div><p class="hint">アクセストークンはログに記録しません（曲名とフォルダ名は表示します）。画面OFF中の切り替わりも確認してください。</p><div id="log" role="log" aria-live="polite"></div><button type="button" class="text-btn" id="copy">ログをコピー</button></section>
-<footer>My AI Radio · Prototype 0.4.0</footer>
+<footer>My AI Radio · Prototype 0.4.1</footer>
 </main>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="drive.js?v=040" defer></script>
 <script src="metadata.js" defer></script>
 <script src="episodes.js?v=040" defer></script>
-<script src="app.js?v=040" defer></script>
+<script src="app.js?v=041" defer></script>
 </body>
 </html>
