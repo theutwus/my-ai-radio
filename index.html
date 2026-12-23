@@ -42,6 +42,8 @@
   <label class="field-label" for="episode-select">番組を選択</label>
   <select id="episode-select" class="field" disabled><option value="">番組を選択</option></select>
   <div class="field-actions"><button id="load-episode" type="button" class="action" disabled>選んだ番組を読み込む</button></div>
+  <div class="field-actions"><button id="load-morning" type="button" class="action">今日のAM01・AM02を一括取得</button><button id="load-evening" type="button" class="action">今日のPM01・PM02を一括取得</button></div>
+  <p class="hint">今日（日本時間）の正式番組を朝はAM01→AM02、夕方はPM01→PM02の順に読み込み、音声を事前取得します。</p>
   <p id="episode-message" class="note" role="status"></p>
 </section>
 <section class="panel" aria-labelledby="program-heading">
@@ -111,6 +113,6 @@
 <script src="drive.js?v=040" defer></script>
 <script src="metadata.js" defer></script>
 <script src="episodes.js?v=040" defer></script>
-<script src="app.js?v=041b" defer></script>
+<script src="app.js?v=043-daily-pair" defer></script>
 </body>
 </html>

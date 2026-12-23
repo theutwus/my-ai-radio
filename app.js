@@ -11,6 +11,7 @@
   let scannedLibraryId='';
   let libraryScannedAt='';
   let episodeScan=null;
+  let batchLoading=false;
   let episodeEntries=[];
   let episodeTitle='';
   let metaJobs = new Set();
@@ -215,6 +216,8 @@
     const isProgram=activeSource==='program';
     el('program-download-panel').hidden=!isProgram;
     el('program-download-cancel').disabled=!programDownload;
+    el('load-morning').disabled=Boolean(episodeScan)||Boolean(programPreparation)||Boolean(programDownload)||batchLoading;
+    el('load-evening').disabled=Boolean(episodeScan)||Boolean(programPreparation)||Boolean(programDownload)||batchLoading;
     if(!isProgram)return;
     const ready=queue.filter(track=>cached.has(track.id)).length;
     const bytes=programCacheBytes();
@@ -285,7 +288,9 @@
     select.value=choices.some(track=>track.id===previous)?previous:'';
     el('load-program').disabled=!choices.length || Boolean(programPreparation);
     el('export-catalog').disabled=!scannedLibraryId;
-    el('load-episode').disabled=!episodeEntries.length||Boolean(episodeScan)||Boolean(programPreparation);
+    el('load-episode').disabled=!episodeEntries.length||Boolean(episodeScan)||Boolean(programPreparation)||batchLoading;
+    el('load-morning').disabled=Boolean(episodeScan)||Boolean(programPreparation)||Boolean(programDownload)||batchLoading;
+    el('load-evening').disabled=Boolean(episodeScan)||Boolean(programPreparation)||Boolean(programDownload)||batchLoading;
   }
   function cancelProgramPreparation(){
     if(!programPreparation)return;
@@ -387,7 +392,7 @@
     });
     select.value='';
     select.disabled=!episodeEntries.length;
-    el('list-episodes').disabled=Boolean(episodeScan);
+    el('list-episodes').disabled=Boolean(episodeScan)||batchLoading;
     refreshProgramMusic();
   }
   async function listEpisodes(){
@@ -430,6 +435,7 @@
       if(episodeScan!==controller)return;
       episodeEntries=[...latest.values()].sort((a,b)=>b.air_date.localeCompare(a.air_date)||a.title.localeCompare(b.title,'ja'));
       message.textContent=`再生可能な番組 ${episodeEntries.length}件${skipped?` · 対象外または読めないJSON ${skipped}件`:''}${limited?' · 更新日時の新しい候補30件を確認':''}`;
+      return true;
     }catch(error){
       if(episodeScan!==controller)return;
       message.textContent=playbackError(error).message;
@@ -443,6 +449,10 @@
     const entry=selected===''?null:episodeEntries[Number(selected)];
     const message=el('episode-message');
     if(!entry){message.textContent='一覧から番組を選んでください。';return;}
+    await loadEntries([entry]);
+  }
+  async function loadEntries(entries){
+    const message=el('episode-message');
     const controller=new AbortController();
     programPreparation={controller,message};
     refreshProgramMusic();
@@ -450,7 +460,7 @@
     try{
       const files=new Map();
       const tracks=[];
-      for(const segment of entry.segments){
+      for(const entry of entries)for(const segment of entry.segments){
         if(programPreparation?.controller!==controller)return;
         if(!files.has(segment.file_id))files.set(segment.file_id,
           await drive.audioFile(segment.file_id,{signal:controller.signal}));
@@ -459,14 +469,40 @@
         tracks.push({...file,title:segment.title,kind:segment.kind});
       }
       if(programPreparation?.controller!==controller)return;
-      openProgram(tracks,entry.title);
+      openProgram(tracks,entries.map(entry=>entry.title).join(' → '));
       message.textContent=`番組を準備しました（${tracks.length}区間）。「再生」または「全区間を事前取得」を押してください。`;
       log(`episode_ready: ${tracks.length}区間`);
+      return true;
     }catch(error){
       if(programPreparation?.controller===controller)message.textContent=playbackError(error).message;
     }finally{
       if(programPreparation?.controller===controller){controller.abort();programPreparation=null;}
       refreshProgramMusic();
+    }
+  }
+  async function loadDailyPair(programs){
+    if(batchLoading||episodeScan||programPreparation||programDownload)return;
+    batchLoading=true;refreshProgramMusic();
+    try{
+      if(!await listEpisodes())return;
+      const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+      const entries=programs.map(program=>episodeEntries.find(entry=>
+        entry.program_id===program && entry.air_date===today &&
+        entry.episode_id===program+'-'+today+'-official'));
+      const missing=programs.filter((_,i)=>!entries[i]);
+      if(missing.length){
+        el('episode-message').textContent='今日の正式番組は未登録です：'+missing.join('・')+'。登録後に再取得してください。';
+        return;
+      }
+      if(await loadEntries(entries)){
+        el('episode-message').textContent='今日の'+programs.join('・')+'を順に取得しています。';
+        await downloadProgram();
+        if(keepProgramCache && queue.length && queue.every(track=>cached.has(track.id)))
+          el('episode-message').textContent='今日の'+programs.join('・')+'の取得が完了しました。順に再生できます。';
+        else el('episode-message').textContent='音声の事前取得が完了していません。下の取得状況を確認してください。';
+      }
+    }finally{
+      batchLoading=false;renderEpisodeList();
     }
   }
   async function downloadProgram(){
@@ -869,6 +905,8 @@
   el('drive-mode').addEventListener('click',switchDrive);
   el('load-program').addEventListener('click',()=>void loadProgram());
   el('list-episodes').addEventListener('click',()=>void listEpisodes());
+  el('load-morning').addEventListener('click',()=>void loadDailyPair(['AM01','AM02']));
+  el('load-evening').addEventListener('click',()=>void loadDailyPair(['PM01','PM02']));
   el('load-episode').addEventListener('click',()=>void loadEpisode());
   el('export-test-manifest').addEventListener('click',exportTestManifest);
   el('export-catalog').addEventListener('click',exportCatalog);
