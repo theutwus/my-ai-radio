@@ -3,7 +3,7 @@ const A=window.RadioManagement,D=window.RadioManagementDrive,el=id=>document.get
 if(!el('direction-list'))return;
 const drive=new D.ManagementDrive();
 const clientId='763590372483-99cp4v4leou23ch54maa3qflb3rreatt.apps.googleusercontent.com';
-let snapshot=null,doc=null,dict=null,current=null,pending=null,busy=false;
+let snapshot=null,doc=null,dict=null,current=null,pending=null,busy=false,selectedExclusion=null;
 const status=(id,s)=>el(id).textContent=s;
 function buttons(){
  const ready=!!snapshot&&!busy&&!pending;
@@ -11,6 +11,7 @@ function buttons(){
  el('direction-delete').disabled=!ready||!current;
  el('management-refresh').disabled=busy||!drive.token;
  el('management-connect').disabled=busy;
+ if(el('production-exclude')){el('production-exclude').disabled=!ready;el('production-exclusion-list').querySelectorAll('button').forEach(b=>b.disabled=!ready);}
 }
 function fill(r){
  current=r?.id||null;el('direction-text').value=r?.text||'';el('direction-all').checked=!r||r.scope==='all';
@@ -20,9 +21,11 @@ function fill(r){
 }
 function render(){
  const list=el('direction-list');list.replaceChildren();
- for(const r of doc.directions){const b=document.createElement('button');b.type='button';b.className='action ghost';
+ for(const r of doc.directions.filter(row=>!row.exclusion)){const b=document.createElement('button');b.type='button';b.className='action ghost';
  b.textContent=(r.enabled?'有効':'無効')+' | '+(r.scope==='all'?'全番組':r.program_ids.join(' / '))+' | '+({all:'番組全体',opening:'冒頭',between:'曲間',closing:'締め',music:'選曲方針'}[r.section||'all'])+' | '+r.text;b.onclick=()=>fill(r);list.append(b);}
- if(!doc.directions.length){const p=document.createElement('p');p.textContent='登録済みの指示はありません。';list.append(p);}
+ if(!doc.directions.some(row=>!row.exclusion)){const p=document.createElement('p');p.textContent='登録済みの指示はありません。';list.append(p);}
+ renderExclusions();
+ renderPcMusic();
  const readings=el('reading-list');readings.replaceChildren();
  for(const [term,v] of Object.entries(dict))for(const [scope,val] of Object.entries(typeof v==='string'?{all:v}:v)){
  const b=document.createElement('button');b.className='action ghost';b.type='button';b.textContent=term+' → '+val+' ('+scope+')';
@@ -32,7 +35,7 @@ function syncStatus(s){
  if(!pending)return;
  const result=s.receipts[pending.id];
  if(!result)return;
- status(pending.kind==='directions'?'direction-status':'reading-status',
+ status(pending.kind==='directions'?(pending.exclusion&&el('production-exclusion-status')?'production-exclusion-status':'direction-status'):'reading-status',
  result==='applied'?'PCへの反映を確認しました。':result==='conflict'?'他の画面で更新されたため反映しませんでした。最新の設定を確認して再入力してください。':'入力内容を確認できませんでした。');
  pending=null;
  try{localStorage.removeItem('ai-radio-management-pending-v1');}catch{}
@@ -41,18 +44,18 @@ async function refresh(){
  if(busy)return;
  busy=true;buttons();
  try{const s=await drive.snapshot();snapshot=s;doc=s.settings.directions;dict=s.settings.readings;
- if(s.letters_url){try{localStorage.setItem(A.keys.letters,JSON.stringify(A.formURL(s.letters_url)));}catch{}}
+ if(s.letters_url){try{localStorage.setItem(A.keys.letters,JSON.stringify(A.formURL(s.letters_url)));window.dispatchEvent(new Event('radio-letters-updated'));}catch{}}
  syncStatus(s);render();fill(null);
  status('management-status',pending?'PCの反映を待っています。「最新状態を取得」で確認できます。':'制作PCの設定を取得しました。');
  }catch(e){status('management-status',e.message);}
  finally{busy=false;buttons();}
 }
 try{pending=JSON.parse(localStorage.getItem('ai-radio-management-pending-v1')||'null');}catch{}
-async function submit(kind,value){
- const key=kind==='directions'?'direction-status':'reading-status';
+async function submit(kind,value,exclusion=false){
+ const key=kind==='directions'?(exclusion&&el('production-exclusion-status')?'production-exclusion-status':'direction-status'):'reading-status';
  if(busy||pending||!snapshot)return;
  busy=true;buttons();const id=crypto.randomUUID();
- pending={id,kind,value,base:{revisions:{...snapshot.revisions}}};
+ pending={id,kind,value,exclusion,base:{revisions:{...snapshot.revisions}}};
  try{
  localStorage.setItem('ai-radio-management-pending-v1',JSON.stringify(pending));
  await drive.submit(kind,value,snapshot,id);
@@ -88,5 +91,65 @@ function reading(deleting){try{
  void submit('readings',A.changeReading(dict,el('reading-term').value,deleting?null:el('reading-value').value,el('reading-scope').value));
  }catch(e){status('reading-status',e.message);}}
 el('reading-save').onclick=()=>reading(false);el('reading-delete').onclick=()=>reading(true);
+function renderPcMusic(){
+ const list=el('pc-music-results');
+ if(!list)return;
+ const catalog=Array.isArray(snapshot?.music_catalog)?snapshot.music_catalog:[];
+ const term=el('pc-music-search').value.trim().toLocaleLowerCase();
+ const tracks=catalog.filter(t=>t&&typeof t.file_name==='string'&&typeof t.id==='string'&&[t.file_name,t.title,t.artist,t.album].join(' ').toLocaleLowerCase().includes(term));
+ list.replaceChildren();
+ el('pc-music-count').textContent=catalog.length?tracks.length+'曲（先頭100件・検索で絞り込み）':'制作PCから楽曲一覧が同期されると表示されます。';
+ for(const t of tracks.slice(0,100)){
+  const li=document.createElement('li'),name=document.createElement('span'),b=document.createElement('button');
+  name.className='track-name';name.textContent=(t.title||t.file_name)+(t.artist?' / '+t.artist:'');
+  const detail=document.createElement('small');detail.textContent=t.file_name+(t.album?' · '+t.album:'');name.append(detail);
+  b.type='button';b.textContent='この曲の制作除外';b.onclick=()=>window.dispatchEvent(new CustomEvent('radio-choose-exclusion',{detail:{name:t.file_name,id:t.id,title:t.title||t.file_name}}));
+  li.append(name,b);list.append(li);
+ }
+}
+function fillExclusion(row){
+ if(!el('production-file'))return;
+ selectedExclusion=row?.exclusion||null;
+ el('production-file').value=selectedExclusion?.file_name||'';
+ el('production-track-name').textContent=selectedExclusion?'登録内容を編集できます。':'Driveに未登録の曲は正確なファイル名を入力してください。';
+ el('production-all').checked=!row||row.scope==='all';
+ document.querySelectorAll('#production-targets input').forEach(x=>{x.checked=row?.program_ids?.includes(x.value)||false;x.disabled=el('production-all').checked;});
+}
+function renderExclusions(){
+ const list=el('production-exclusion-list');
+ if(!list||!doc)return;
+ list.replaceChildren();
+ for(const r of A.exclusionRows(doc)){
+  const article=document.createElement('article'),label=document.createElement('span'),edit=document.createElement('button'),remove=document.createElement('button');
+  label.textContent=r.exclusion.file_name+' ｜ '+(r.scope==='all'?'全番組':r.program_ids.join(' / '));
+  edit.type=remove.type='button';edit.className=remove.className='action ghost';edit.textContent='対象番組変更';remove.textContent='除外解除';
+  edit.onclick=()=>fillExclusion(r);
+  remove.onclick=()=>{if(confirm('この曲の制作除外を解除しますか？'))void submit('directions',A.deleteDirection(doc,r.id),true);};
+  article.append(label,edit,remove);list.append(article);
+ }
+ if(!A.exclusionRows(doc).length){const p=document.createElement('p');p.textContent='登録済みの曲除外はありません。';list.append(p);}
+}
+if(el('production-exclude')){
+ el('pc-music-search').addEventListener('input',renderPcMusic);
+ el('production-all').onchange=()=>document.querySelectorAll('#production-targets input').forEach(x=>x.disabled=el('production-all').checked);
+ el('production-new').onclick=()=>fillExclusion(null);
+ el('production-file').oninput=()=>{if(selectedExclusion?.file_name!==el('production-file').value)selectedExclusion=null;};
+ el('production-exclude').onclick=()=>{try{
+  const filename=el('production-file').value;
+  const val=A.saveExclusion(doc,{file_name:filename,drive_id:selectedExclusion?.file_name===filename?selectedExclusion.drive_id:undefined,scope:el('production-all').checked?'all':'programs',
+    program_ids:Array.from(document.querySelectorAll('#production-targets input:checked'),x=>x.value)},new Date().toISOString(),crypto.randomUUID());
+  void submit('directions',val,true);
+ }catch(e){status('production-exclusion-status',e.message);}};
+ window.addEventListener('radio-choose-exclusion',e=>{
+  const track=e.detail;
+  if(!track?.name)return;
+  const existing=doc&&A.exclusionRows(doc).find(r=>r.exclusion.drive_id===track.id||r.exclusion.file_name===track.name);
+  fillExclusion(existing||null);selectedExclusion={file_name:track.name,drive_id:track.id};
+  el('production-file').value=track.name;
+  el('production-track-name').textContent='選択中：'+track.title;
+  if(!snapshot)status('production-exclusion-status','先に制作管理へ接続してください。');
+  el('production-file').scrollIntoView({block:'nearest'});
+ });
+}
 fill(null);
 })();

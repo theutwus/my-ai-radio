@@ -9,45 +9,68 @@
   <meta name="apple-mobile-web-app-title" content="AI Radio">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=20261224-policy">
-  <title>My AI Radio | Prototype 0.4.1</title>
+  <link rel="stylesheet" href="style.css?v=20261224-spa">
+  <title>My AI Radio</title>
 </head>
 <body>
-<main class="shell">
-<header><div class="logo">◉ <span>MY AI RADIO</span></div><span class="phase">PROTOTYPE 0.4.1</span></header>
-<section class="hero">
-  <p class="eyebrow">DRIVE CONNECTION TEST</p>
-  <h1>Googleドライブのトークと曲を<br>iPhoneで聴く。</h1>
-  <p>非公開Driveの番組を選んで再生できます。事前取得した番組は、通信を切った状態でもこのページで聴けます。</p>
-  <div class="indicators"><span id="net">接続確認中</span><span id="mode">ブラウザ版</span><span id="state">待機中</span></div>
-</section>
-<nav class="panel field-actions radio-input-nav" aria-label="ラジオへの入力"><a id="letters-entry" class="action" href="letters.html" target="_blank" rel="noopener noreferrer">お便りを送る</a><a class="action ghost" href="management.html" target="_blank" rel="noopener noreferrer">制作管理</a></nav>
-<section class="panel" aria-label="Google Drive接続">
-  <div class="section-title"><h3>Googleドライブ接続</h3><span id="drive-status">未接続</span></div>
-  <label class="field-label" for="client-id">Google OAuth クライアントID（Webアプリ用）</label>
-  <input id="client-id" class="field" type="text" inputmode="text" autocomplete="off" placeholder="123456789-xxxx.apps.googleusercontent.com" spellcheck="false">
-  <div class="field-actions"><button id="connect" type="button" class="action">Googleに接続</button><button id="disconnect" type="button" class="action ghost" disabled>切断</button></div>
-  <p class="hint">クライアントIDは公開してよい識別子です。アクセストークンはメモリ内だけに保持します。<strong>読み取り専用ですが、認可範囲はDrive全体</strong>です（フォルダ限定ではありません）。</p>
-  <label class="field-label" for="folder-id">音楽フォルダのURL またはID（任意）</label>
-  <input id="folder-id" class="field" type="text" placeholder="空欄なら AI-Radio-Music を名前で検索" spellcheck="false">
-  <div class="field-actions"><button id="scan-drive" type="button" class="action" disabled>楽曲一覧を取得</button></div>
-  <div id="folder-chooser" class="folder-chooser" hidden><label for="folder-select" class="field-label">同名フォルダが複数あります。選択してください</label><select id="folder-select" class="field"></select><button type="button" class="action" id="confirm-folder">このフォルダを使う</button></div>
-  <p id="drive-message" class="note" role="status">Google Cloudの設定後に接続できます。設定手順は同梱READMEを参照してください。</p>
-  <p class="hint">この試作版の認証は手動です。曲を公共公開する必要はありません。Googleの認証画面で拒否される場合はテストユーザーの登録を確認してください。</p>
-</section>
-<section class="panel" aria-labelledby="episode-heading">
-  <h3 id="episode-heading">番組一覧</h3>
-  <label class="field-label" for="episode-folder">番組フォルダのURLまたはID（任意）</label>
+<main class="shell"><header><div class="logo">◉ <span>MY AI RADIO</span></div><span class="phase">プライベートラジオ</span></header><div class="indicators"><span id="net">接続確認中</span><span id="mode">ブラウザ版</span><span id="state">待機中</span></div><nav class="radio-tabs" aria-label="メニュー"><button type="button" data-show-view="home" aria-controls="view-home" aria-current="page">ホーム</button><button type="button" data-show-view="letters" aria-controls="view-letters" aria-current="false">お便り</button><button type="button" data-show-view="management" aria-controls="view-management" aria-current="false">制作管理</button><button type="button" data-show-view="music" aria-controls="view-music" aria-current="false">楽曲管理</button><button type="button" data-show-view="settings" aria-controls="view-settings" aria-current="false">詳細設定</button></nav><section id="persistent-player" class="panel" aria-label="再生操作">
+  <div class="now"><div class="cover">♫</div><div><div class="overline">NOW PLAYING</div><h2 id="track-title">まだ再生していません</h2><p id="track-kind">音源を選択してください</p></div></div>
+  <audio id="player" preload="auto" playsinline></audio>
+  <div class="progress"><span id="elapsed">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"><span id="duration">0:00</span></div>
+  <details id="track-positions" hidden>
+    <summary>この曲の開始・終了位置</summary>
+    <fieldset>
+      <legend>再生位置（秒）</legend>
+      <div class="position-row"><label for="track-start">開始</label> <input id="track-start" type="number" min="0" step="0.1" inputmode="decimal" placeholder="曲の先頭"> <button id="track-capture-start" class="text-btn" type="button">現在位置を開始に</button></div>
+      <div class="position-row"><label for="track-end">終了</label> <input id="track-end" type="number" min="0" step="0.1" inputmode="decimal" placeholder="曲の最後"> <button id="track-capture-end" class="text-btn" type="button">現在位置を終了に</button></div>
+      <button id="track-save-positions" class="text-btn" type="button">保存</button>
+      <button id="track-reset-positions" class="text-btn" type="button">リセット</button>
+    </fieldset>
+    <p id="track-positions-status" class="hint" role="status">この端末に保存し、互換モードで次に曲を開くと反映します。</p>
+  </details>
+  <div class="controls"><button id="prev" type="button" aria-label="前の音源">◀◀</button><button class="primary" id="toggle" type="button">▶ 再生</button><button id="next" type="button" aria-label="次の音源">▶▶</button></div>
+
+
+
+</section><div id="view-home" class="radio-view"  ><section class="panel" aria-labelledby="episode-heading">
+  <h3 id="episode-heading">今日の番組</h3><p class="hint">初回または認証が切れた場合は<button type="button" class="text-btn" data-show-view="settings">詳細設定でGoogleに接続</button>してください。</p><div class="field-actions"><button id="load-morning" type="button" class="action">朝の2番組を取得</button><button id="load-evening" type="button" class="action">夕方の2番組を取得</button></div>
+<details><summary>別の日・個別の番組を選ぶ</summary>  <label class="field-label" for="episode-folder">番組フォルダのURLまたはID（任意）</label>
   <input id="episode-folder" class="field" type="text" autocomplete="off" spellcheck="false" placeholder="空欄なら AI-Radio-Episodes を検索">
   <div class="field-actions"><button id="list-episodes" type="button" class="action">番組一覧を取得</button></div>
   <label class="field-label" for="episode-select">番組を選択</label>
   <select id="episode-select" class="field" disabled><option value="">番組を選択</option></select>
   <div class="field-actions"><button id="load-episode" type="button" class="action" disabled>選んだ番組を読み込む</button></div>
-  <div class="field-actions"><button id="load-morning" type="button" class="action">今日のAM01・AM02を一括取得</button><button id="load-evening" type="button" class="action">今日のPM01・PM02を一括取得</button></div>
+
+</details>
   <p class="hint">今日（日本時間）の正式番組を朝はAM01→AM02、夕方はPM01→PM02の順に読み込み、音声を事前取得します。</p>
   <p id="episode-message" class="note" role="status"></p>
-</section>
-<section class="panel" aria-labelledby="program-heading">
+</section><section id="program-download-panel" class="panel" aria-label="番組の事前取得" hidden>
+    <div class="field-actions">
+      <button id="program-download" class="action" type="button">全区間を事前取得</button>
+      <button id="program-download-cancel" class="action ghost" type="button" disabled>事前取得を中止</button>
+    </div>
+    <p id="program-download-progress" class="note" role="status"></p>
+    <p id="program-download-message" class="note" role="status"></p>
+    <p class="hint">停止中に最大64 MiBまで取得できます。通信を切るときは、全区間の取得完了を確認し、このページを開いたままにしてください。</p>
+</section><section class="panel"><div class="section-title"><h3 id="queue-heading">再生キュー</h3><span id="queue-count">3項目</span></div><label for="filter" class="field-label">曲名・フォルダ名で検索</label><input id="filter" class="field" type="search" placeholder="曲名・アーティスト名"><p id="queue-summary" class="queue-limit"></p><ol id="queue"></ol><p id="library-info" class="hint">Googleドライブの楽曲一覧はまだ取得していません。</p></section></div><div id="view-letters" class="radio-view" hidden><div class="radio-form-page"><section class="panel"><h2>お便りを送る</h2><p>制作指示とは別の、本人限定のフォームへ投稿します。ページ内表示で接続・再生を維持します。</p><iframe id="letters-frame" title="本人限定のお便りフォーム" referrerpolicy="no-referrer" hidden></iframe><p class="hint">フォームが表示されない場合は、下のGoogleフォームを開いてください（再生画面は開いたままです）。</p><a id="letters-open" class="action" target="_blank" rel="noopener noreferrer" hidden>お便りフォームを開く</a><p id="letters-setup">初回は<button type="button" class="text-btn" data-show-view="management">制作管理に接続</button>すると、本人限定のお便りフォームへのリンクが自動登録されます。回答用URLを手動で登録することもできます。</p><label for="letters-url" class="field-label">回答用URL</label><input id="letters-url" class="field" type="url" autocomplete="off" spellcheck="false"><div class="field-actions"><button id="letters-save" class="action ghost">この端末に保存</button></div><p id="letters-status" role="status"></p></section></div></div><div id="view-management" class="radio-view" hidden><div class="radio-form-page"><section class="panel"><h2>制作管理の専用認証</h2><div class="field-actions management-auth-actions"><button id="management-connect" class="action">Googleで制作管理に接続</button><button id="management-refresh" class="action ghost">最新状態を取得</button><button id="management-retry" class="action ghost">未確認の変更を再送信</button></div><p id="management-status" role="status">接続して設定を取得してください。</p></section><section class="panel"><h2>制作指示</h2><p class="hint">設定は次回の番組制作開始前に同期されます。反映後は「最新状態を取得」で確認できます。</p><div id="direction-list"></div><button id="direction-new" class="action ghost">新規</button>
+<label for="direction-text" class="field-label">指示内容</label><textarea id="direction-text" class="field" rows="5"></textarea>
+<label><input type="checkbox" id="direction-enabled" checked>有効にする</label>
+<fieldset><legend>対象番組</legend><label><input type="checkbox" id="direction-all" checked>全番組</label><div id="direction-targets"><label style="display:inline-block;margin:8px"><input type="checkbox" value="AM01">AM01</label><label style="display:inline-block;margin:8px"><input type="checkbox" value="AM02">AM02</label><label style="display:inline-block;margin:8px"><input type="checkbox" value="AM03">AM03</label><label style="display:inline-block;margin:8px"><input type="checkbox" value="PM01">PM01</label><label style="display:inline-block;margin:8px"><input type="checkbox" value="PM02">PM02</label><label style="display:inline-block;margin:8px"><input type="checkbox" value="PM03">PM03</label></div></fieldset>
+<label for="direction-section">対象区間</label><select id="direction-section" class="field"><option value="all">番組全体</option><option value="opening">冒頭</option><option value="between">曲間</option><option value="closing">締め</option><option value="music">選曲方針</option></select>
+<div class="field-actions"><button id="direction-save" class="action">保存</button><button id="direction-delete" class="action ghost">削除</button></div><p id="direction-status" role="status"></p></section>
+<section class="panel"><details class="reading-dictionary"><summary>読み方辞書</summary><p class="hint">音声化時に使う読み方を設定します。</p><div id="reading-list"></div><label for="reading-term">語句</label><input id="reading-term" class="field"><label for="reading-value">読み方</label><input id="reading-value" class="field"><label for="reading-scope">番組</label><select id="reading-scope" class="field"><option value="all">全番組</option><option>AM01</option><option>AM02</option><option>AM03</option><option>PM01</option><option>PM02</option><option>PM03</option></select><div class="field-actions"><button id="reading-save" class="action">保存</button><button id="reading-delete" class="action ghost">削除</button></div><p id="reading-status" role="status"></p></details></section></div></div><div id="view-music" class="radio-view" hidden><section class="panel radio-form-page"><h2>楽曲管理</h2><p class="hint">番組制作の選曲除外と、この端末だけの再生除外を別々に設定できます。制作中・完成済みの番組は変更しません。</p><h3>Drive楽曲の一覧</h3>  <label class="field-label" for="folder-id">音楽フォルダのURL またはID（任意）</label>
+  <input id="folder-id" class="field" type="text" placeholder="空欄なら AI-Radio-Music を名前で検索" spellcheck="false">
+  <div class="field-actions"><button id="scan-drive" type="button" class="action" disabled>楽曲一覧を取得</button></div>
+  <div id="folder-chooser" class="folder-chooser" hidden><label for="folder-select" class="field-label">同名フォルダが複数あります。選択してください</label><select id="folder-select" class="field"></select><button type="button" class="action" id="confirm-folder">このフォルダを使う</button></div>
+  <p id="drive-message" class="note" role="status">Googleに接続して楽曲一覧を取得できます。</p>
+<label class="field-label" for="library-search">曲名・アーティストで検索</label><input id="library-search" class="field" type="search"><p id="library-search-count" class="hint" role="status"></p><ol id="library-results"></ol></section>
+<section class="panel radio-form-page"><h2>本番制作から除外する曲</h2><p class="hint">以下は制作管理への保存が必要です。次の制作開始前にPCへ同期されます。「制作管理」でGoogle接続し、反映の確認ができます。</p><button type="button" class="action ghost" data-show-view="management">制作管理へ</button><div id="production-exclusion-list"></div><h3>制作PCの楽曲カタログ</h3><label for="pc-music-search" class="field-label">曲名・アーティスト・アルバムで検索</label><input id="pc-music-search" class="field" type="search" autocomplete="off"><p id="pc-music-count" class="hint" role="status">制作管理に接続して読み込んでください。</p><ol id="pc-music-results"></ol><label for="production-file" class="field-label">音源ファイル名（拡張子を含む）</label><input id="production-file" class="field" type="text" autocomplete="off" spellcheck="false" placeholder="曲名.mp3"><p id="production-track-name" class="hint">Driveに未登録の曲は正確なファイル名を入力してください。</p><fieldset><legend>除外する番組</legend><label><input type="checkbox" id="production-all" checked>全番組</label><div id="production-targets"><label><input type="checkbox" value="AM01" disabled>AM01</label><label><input type="checkbox" value="AM02" disabled>AM02</label><label><input type="checkbox" value="AM03" disabled>AM03</label><label><input type="checkbox" value="PM01" disabled>PM01</label><label><input type="checkbox" value="PM02" disabled>PM02</label><label><input type="checkbox" value="PM03" disabled>PM03</label></div></fieldset><div class="field-actions"><button id="production-exclude" type="button" class="action" disabled>制作から除外を登録</button><button id="production-new" type="button" class="action ghost">入力をクリア</button></div><p id="production-exclusion-status" role="status"></p></section><section class="panel"><div class="section-title"><h3>楽曲タグ管理（試作）</h3><button id="music-meta-refresh" class="text-btn" type="button">表示更新</button></div><p id="music-meta-status" class="hint">タグ情報を読み込み中…</p><p id="music-meta-help" class="hint">Drive未接続でも保存済み件数を表示します。</p><p class="hint">曲を互換モードで再生するとタグを解析し、IndexedDBへ保存します。Google Driveを再走査するとファイルID・更新日時を使って差分を確認します。端末の再生除外は曲単位で保存されます。将来の番組制作には影響しません。Driveの元ファイルは変更・削除しません。</p></section></div><div id="view-settings" class="radio-view" hidden><section class="panel" aria-label="Google Drive接続">
+  <div class="section-title"><h3>Googleドライブ接続</h3><span id="drive-status">未接続</span></div>
+  <label class="field-label" for="client-id">Google OAuth クライアントID（Webアプリ用）</label>
+  <input id="client-id" class="field" type="text" inputmode="text" autocomplete="off" placeholder="123456789-xxxx.apps.googleusercontent.com" spellcheck="false">
+  <div class="field-actions"><button id="connect" type="button" class="action">Googleに接続</button><button id="disconnect" type="button" class="action ghost" disabled>切断</button></div>
+  <p class="hint">クライアントIDは公開してよい識別子です。アクセストークンはメモリ内だけに保持します。<strong>読み取り専用ですが、認可範囲はDrive全体</strong>です（フォルダ限定ではありません）。</p>
+<p id="drive-auth-message" class="note" role="status"></p><p class="hint">再生と制作管理の認証は独立しています。ページ内表示を切り替えても接続は維持されます。</p></section><section class="panel"><h3>音源・再生の設定</h3><div class="secondary-controls"><button id="sample" class="chip active" type="button">テスト音源</button><button id="local" class="chip" type="button">端末音源</button><button id="drive-mode" class="chip" type="button" disabled>Googleドライブ</button><input id="files" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus" hidden></div><div class="stream-choice"><label for="playback-mode">Driveの再生方式：</label><select id="playback-mode"><option value="compatible">互換モード（曲を受信してから再生）</option><option value="range">Range診断モード（失敗時は互換へ復帰）</option></select></div><p class="hint">試験番組は互換モードで再生します。音源全体を取得して再生し、25MB以下の次区間を先読みします。通常の楽曲再生ではRange診断も選べます。</p></section><section class="panel" aria-labelledby="program-heading">
   <h3 id="program-heading">試験番組を準備</h3>
   <p class="hint">楽曲一覧を取得して1曲選び、楽曲フォルダの外に置いた短いトーク音声2本を指定してください。DriveのファイルURLまたはファイルIDを使えます。</p>
   <label class="field-label" for="program-opening">冒頭トーク</label>
@@ -70,52 +93,19 @@
     <button id="export-test-manifest" class="action ghost" type="button" disabled>試験番組をJSONに保存</button>
   </div>
   <p id="program-message" class="note" role="status"></p>
-</section>
-<section id="program-download-panel" class="panel" aria-label="番組の事前取得" hidden>
-    <div class="field-actions">
-      <button id="program-download" class="action" type="button">全区間を事前取得</button>
-      <button id="program-download-cancel" class="action ghost" type="button" disabled>事前取得を中止</button>
-    </div>
-    <p id="program-download-progress" class="note" role="status"></p>
-    <p id="program-download-message" class="note" role="status"></p>
-    <p class="hint">停止中に最大64 MiBまで取得できます。通信を切るときは、全区間の取得完了を確認し、このページを開いたままにしてください。</p>
-</section>
-<section class="panel" aria-label="再生操作">
-  <div class="now"><div class="cover">♫</div><div><div class="overline">NOW PLAYING</div><h2 id="track-title">まだ再生していません</h2><p id="track-kind">音源を選択してください</p></div></div>
-  <audio id="player" preload="auto" playsinline></audio>
-  <div class="progress"><span id="elapsed">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"><span id="duration">0:00</span></div>
-  <details id="track-positions" hidden>
-    <summary>この曲の開始・終了位置</summary>
-    <fieldset>
-      <legend>再生位置（秒）</legend>
-      <div class="position-row"><label for="track-start">開始</label> <input id="track-start" type="number" min="0" step="0.1" inputmode="decimal" placeholder="曲の先頭"> <button id="track-capture-start" class="text-btn" type="button">現在位置を開始に</button></div>
-      <div class="position-row"><label for="track-end">終了</label> <input id="track-end" type="number" min="0" step="0.1" inputmode="decimal" placeholder="曲の最後"> <button id="track-capture-end" class="text-btn" type="button">現在位置を終了に</button></div>
-      <button id="track-save-positions" class="text-btn" type="button">保存</button>
-      <button id="track-reset-positions" class="text-btn" type="button">リセット</button>
-    </fieldset>
-    <p id="track-positions-status" class="hint" role="status">この端末に保存し、互換モードで次に曲を開くと反映します。</p>
-  </details>
-  <div class="controls"><button id="prev" type="button" aria-label="前の音源">◀◀</button><button class="primary" id="toggle" type="button">▶ 再生</button><button id="next" type="button" aria-label="次の音源">▶▶</button></div>
-  <div class="secondary-controls"><button id="sample" class="chip active" type="button">テスト音源</button><button id="local" class="chip" type="button">端末音源</button><button id="drive-mode" class="chip" type="button" disabled>Googleドライブ</button><input id="files" type="file" multiple accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus" hidden></div>
-  <div class="stream-choice"><label for="playback-mode">Driveの再生方式：</label><select id="playback-mode"><option value="compatible">互換モード（曲を受信してから再生）</option><option value="range">Range診断モード（失敗時は互換へ復帰）</option></select></div>
-  <p class="hint">試験番組は互換モードで再生します。音源全体を取得して再生し、25MB以下の次区間を先読みします。通常の楽曲再生ではRange診断も選べます。</p>
-</section>
-<section class="panel"><div class="section-title"><h3>楽曲タグ管理（試作）</h3><button id="music-meta-refresh" class="text-btn" type="button">表示更新</button></div><p id="music-meta-status" class="hint">タグ情報を読み込み中…</p><p id="music-meta-help" class="hint">Drive未接続でも保存済み件数を表示します。</p><p class="hint">曲を互換モードで再生するとタグを解析し、IndexedDBへ保存します。Google Driveを再走査するとファイルID・更新日時を使って差分を確認します。選曲除外は曲単位で端末に保存されます。Driveの元ファイルは変更・削除しません。</p></section>
-<section class="panel"><div class="section-title"><h3 id="queue-heading">再生キュー</h3><span id="queue-count">3項目</span></div><label for="filter" class="field-label">曲名・フォルダ名で検索</label><input id="filter" class="field" type="search" placeholder="曲名・アーティスト名"><p id="queue-summary" class="queue-limit"></p><ol id="queue"></ol><p id="library-info" class="hint">Googleドライブの楽曲一覧はまだ取得していません。</p></section>
-<section class="panel" aria-labelledby="export-catalog-heading">
+</section><section class="panel" aria-labelledby="export-catalog-heading">
   <h3 id="export-catalog-heading">制作カタログ用の楽曲一覧</h3>
   <p class="hint">楽曲一覧の取得後、Windowsの制作PCで使うJSONを書き出せます。ファイルIDを含むため、非公開で保管してください。</p>
   <button id="export-catalog" class="action ghost" type="button" disabled>楽曲一覧をJSONに保存</button>
-</section>
-<section class="panel"><div class="section-title"><h3>動作ログ</h3><button id="clear" type="button" class="text-btn">ログ消去</button></div><p class="hint">アクセストークンはログに記録しません（曲名とフォルダ名は表示します）。画面OFF中の切り替わりも確認してください。</p><div id="log" role="log" aria-live="polite"></div><button type="button" class="text-btn" id="copy">ログをコピー</button></section>
-<footer>My AI Radio · Prototype 0.4.1</footer>
-</main>
-<script src="https://accounts.google.com/gsi/client" async defer></script>
+</section><section class="panel"><div class="section-title"><h3>動作ログ</h3><button id="clear" type="button" class="text-btn">ログ消去</button></div><p class="hint">アクセストークンはログに記録しません（曲名とフォルダ名は表示します）。画面OFF中の切り替わりも確認してください。</p><div id="log" role="log" aria-live="polite"></div><button type="button" class="text-btn" id="copy">ログをコピー</button></section></div><footer>My AI Radio</footer></main><script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="drive.js?v=040" defer></script>
 <script src="metadata.js" defer></script>
 <script src="episodes.js?v=040" defer></script>
-<script src="app.js?v=043-daily-pair" defer></script>
-<script src="management.js?v=20261224-policy" defer></script>
-<script src="letters-link.js" defer></script>
+<script src="app.js?v=20261224-spa" defer></script>
+<script src="management.js?v=20261224-spa" defer></script>
+<script src="management-drive.js?v=20261224-2" defer></script>
+<script src="management-live-ui.js?v=20261224-spa" defer></script>
+<script src="navigation.js?v=20261224-spa" defer></script>
+<script src="letters-link.js?v=20261224-spa" defer></script>
 </body>
 </html>

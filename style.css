@@ -29,3 +29,22 @@ li .exclude-toggle{background:#f7ebea;color:#96463e;white-space:nowrap}li .exclu
  .radio-form-page .field-actions .action{flex:1 1 auto}
 }
 .radio-form-page .reading-dictionary summary{font-size:18px;font-weight:700;line-height:1.5;cursor:pointer;padding:4px 0;min-height:36px}.radio-form-page .reading-dictionary[open] summary{margin-bottom:16px}
+
+/* Single-page shell; no controls are removed or re-created when changing views. */
+.radio-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:14px 0 18px;position:sticky;top:0;z-index:3;background:#f3f6fa;padding:8px 0}
+.radio-tabs button{min-height:44px;font-size:12px;font-weight:700;border:1px solid #cdd9e4;border-radius:10px;background:#fff;color:#31536b;white-space:nowrap;padding:6px 2px;cursor:pointer}
+.radio-tabs button[aria-current="page"]{background:#166f96;color:white;border-color:#166f96}
+.shell>.indicators{margin:0 0 10px}.shell>.indicators span{border-color:#bccbd9;background:white;color:#334b61}
+.radio-view[hidden],#letters-frame[hidden]{display:none!important}
+#letters-frame{width:100%;min-height:65vh;border:1px solid #cbd7e1;border-radius:12px;background:#fff}
+#persistent-player{scroll-margin-top:68px}
+#view-home details{margin:14px 0}#view-home summary{font-weight:700;cursor:pointer;padding:8px 0}
+#view-home .field-actions #load-morning,#view-home .field-actions #load-evening{flex:1 1 42%;min-height:56px}
+#library-results li{flex-wrap:wrap;align-items:flex-start}#library-results .track-name{flex-basis:100%}#library-results button{min-height:40px}
+#production-exclusion-list{display:grid;gap:8px;margin:14px 0}
+#production-targets{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+#production-exclusion-list article{border:1px solid #e6eaf0;border-radius:10px;padding:10px;overflow-wrap:anywhere;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#production-exclusion-list article span{flex:1;min-width:120px}
+@media(max-width:360px){.radio-tabs button{font-size:11px}.radio-tabs{gap:3px}}
+
+#pc-music-results li{flex-wrap:wrap}#pc-music-results .track-name{flex-basis:100%}#pc-music-results button{min-height:40px}

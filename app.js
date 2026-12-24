@@ -58,7 +58,7 @@
     el('log').scrollTop=el('log').scrollHeight;
   }
   function fmt(t){if(!Number.isFinite(t)||t<0)return '0:00'; const n=Math.floor(t);return `${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`;}
-  function setMessage(msg,isError=false){el('drive-message').textContent=msg;el('drive-message').classList.toggle('error',isError);}
+  function setMessage(msg,isError=false){el('drive-message').textContent=msg;el('drive-message').classList.toggle('error',isError);const auth=el('drive-auth-message');if(auth){auth.textContent=msg;auth.classList.toggle('error',isError);}}
   function showConnected(connected){
     el('drive-status').textContent=connected?'接続済み（読み取り専用）':'未接続';
     el('disconnect').disabled=!connected;
@@ -201,7 +201,7 @@
       li.append(num,name,btn);
       if(isCatalogTrack(x)){
         const ban=document.createElement('button');ban.type='button';
-        ban.className='exclude-toggle';ban.textContent=exclusions.has(x.id)?'除外中・戻す':'選曲から除外';
+        ban.className='exclude-toggle';ban.textContent=exclusions.has(x.id)?'端末除外中・戻す':'端末の再生から除外';
         ban.setAttribute('aria-pressed',String(exclusions.has(x.id)));
         ban.addEventListener('click',()=>void setExcluded(x.id,!exclusions.has(x.id)));
         li.append(ban);
@@ -372,7 +372,7 @@
       const tags=record?.modifiedTime===track.modifiedTime && record?.size===track.size ? record : null;
       return {id:track.id,kind:'music',title:tags?.title||track.title,artist:tags?.artist||'',
         album:tags?.album||'',genre:tags?.genre||'',size:track.size,modified_time:track.modifiedTime,
-        duration_ms:null,enabled:!exclusions.has(track.id)};
+        duration_ms:null,enabled:true};
     });
     downloadPrivateJson('music-library-snapshot.json',{schema_version:1,kind:'music_library_snapshot',
       library_id:scannedLibraryId,scanned_at:libraryScannedAt,complete:true,tracks});
@@ -594,6 +594,24 @@
     try{const entries=await metadata.getAll();musicRecords=new Map(entries.map(x=>[x.id,x]));renderMusicInfo();render();}
     catch(e){log(`楽曲タグDBは利用できません: ${e.message}`);}
   }
+  function renderLibrary(){
+    const list=el('library-results'),field=el('library-search');
+    if(!list||!field)return;
+    const term=field.value.trim().toLocaleLowerCase();
+    list.replaceChildren();
+    const matches=driveTracks.filter(t=>{const m=musicRecords.get(t.id)||{};return [t.title,t.path,m.title,m.artist,m.album].join(' ').toLocaleLowerCase().includes(term);});
+    el('library-search-count').textContent=driveTracks.length?matches.length+'曲（100件ずつ表示・検索で絞り込み）':'Drive楽曲一覧を取得してください。';
+    for(const t of matches.slice(0,100)){
+      const li=document.createElement('li'),span=document.createElement('span'),local=document.createElement('button'),production=document.createElement('button');
+      const m=musicRecords.get(t.id)||{};
+      span.className='track-name';span.textContent=(m.title||t.title)+(m.artist?' / '+m.artist:'');
+      const small=document.createElement('small');small.textContent=t.name||t.title;span.append(small);
+      local.type=production.type='button';local.className='exclude-toggle';local.textContent=exclusions.has(t.id)?'端末除外中・戻す':'端末から除外';
+      local.setAttribute('aria-pressed',String(exclusions.has(t.id)));local.addEventListener('click',()=>void setExcluded(t.id,!exclusions.has(t.id)));
+      production.textContent='制作除外の設定';production.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('radio-choose-exclusion',{detail:{id:t.id,name:t.name,title:m.title||t.title}})));
+      li.append(span,local,production);list.append(li);
+    }
+  }
   function renderMusicInfo(){
     const analyzed=driveTracks.filter(t=>{const r=musicRecords.get(t.id);return !!(r?.tagAnalyzed||r?.analyzedAt);}).length;
     const all=Array.from(musicRecords.values());
@@ -601,7 +619,8 @@
     const unavailable=all.filter(x=>x.available===false).length;
     const current=driveTracks.filter(x=>exclusions.has(x.id)).length;
     el('music-meta-status').textContent=`端末DB保存済み ${all.length}曲（タグ解析 ${tags}曲） / 今回のDrive一覧 ${driveTracks.length}曲（解析 ${analyzed}曲・除外 ${current}曲） / 利用不可履歴 ${unavailable}曲`;
-    el('music-meta-help').textContent=driveTracks.length?'除外は「再生キュー」の各曲から変更できます。選曲除外は次回以降の曲送り・AI選曲対象に反映されます。':'Googleドライブへ未接続でも保存済み件数を表示します。';
+    renderLibrary();
+    el('music-meta-help').textContent=driveTracks.length?'端末の再生除外は今後の曲送り・試験番組の候補にだけ反映されます。本番制作の除外は楽曲管理の別設定で行ってください。':'Googleドライブへ未接続でも保存済み件数を表示します。';
   }
   async function loadPreferences(){
     try{exclusions=new Set((await metadata.getPreferences()).filter(x=>!x.enabled).map(x=>x.id));renderMusicInfo();refreshProgramMusic();render();}
@@ -813,14 +832,14 @@
       if(!oauthClient || initialOAuthId!==clientId){
         oauthClient=google.accounts.oauth2.initTokenClient({
           client_id:clientId,
-          scope:'https://www.googleapis.com/auth/drive.readonly',
+          scope:'https://www.googleapis.com/auth/drive.readonly',include_granted_scopes:false,
           callback:handleGoogleToken,
           error_callback:e=>{setMessage(`Google認証が中断されました: ${e.type||'error'}`,true);log(`OAuth popup error: ${e.type||'unknown'}`);}
         });
         initialOAuthId=clientId;
       }
       safeSetStorage(savedClientIdKey,clientId);
-      oauthClient.requestAccessToken({prompt:drive.hasToken()?'':'consent'});
+      oauthClient.requestAccessToken({prompt:drive.hasToken()?'':'consent',include_granted_scopes:false});
     }catch(e){setMessage(`Google認証を開始できません: ${e.message}`,true);}
   }
   function onDisconnect(){
@@ -837,7 +856,7 @@
     if(currentToken && window.google?.accounts?.oauth2?.revoke){
       try{google.accounts.oauth2.revoke(currentToken,()=>{});}catch{}
     }
-    driveTracks=[];el('drive-mode').disabled=true;showConnected(false);
+    driveTracks=[];renderMusicInfo();el('drive-mode').disabled=true;showConnected(false);
     el('program-opening').value='';el('program-ending').value='';
     restoreTestTalk();
     refreshProgramMusic();
@@ -892,7 +911,7 @@
       setMessage(`${result.rootName} 内の ${driveTracks.length}曲を取得しました。Googleドライブを選んで再生できます。`);
       log(`Drive走査成功: ${result.folders}フォルダ / ${driveTracks.length}曲`);
       renderMusicInfo();
-      if(driveTracks.length && cacheEpoch===epoch && activeSource!=='program' && !programPreparation)switchDrive();
+      if(driveTracks.length && cacheEpoch===epoch && activeSource!=='program' && !programPreparation && audio.paused && !playingIntent)switchDrive();
     }catch(e){if(driveSession===session){setMessage(`走査失敗: ${e.message}`,true);log(`Drive走査失敗: ${e.message}`);}}
     finally{if(driveSession===session)el('scan-drive').disabled=!drive.hasToken();}
   }
@@ -982,6 +1001,7 @@
   el('scan-drive').addEventListener('click',()=>void onScan());
   el('confirm-folder').addEventListener('click',()=>void scanFolder(el('folder-select').value));
   el('filter').addEventListener('input',render);
+  el('library-search')?.addEventListener('input',renderLibrary);
   el('music-meta-refresh').addEventListener('click',()=>void loadMusicRecords());
   el('playback-mode').addEventListener('change',()=>{
     const value=el('playback-mode').value;
