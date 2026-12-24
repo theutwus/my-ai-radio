@@ -9,7 +9,7 @@
  const validId=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{8,200}$/.test(id);
  const uuid=id=>typeof id==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id);
  class ManagementDrive{
-  constructor(fetcher=fetch){this.fetch=fetcher;this.token='';this.expires=0;this.folder='';}
+  constructor(fetcher=(...args)=>fetch(...args)){this.fetch=fetcher;this.token='';this.expires=0;this.folder='';}
   setToken(response){
    if(!response?.access_token||new Set(String(response.scope||'').split(/\s+/).filter(Boolean)).size!==1||response.scope.trim()!==scope)
     throw Error('制作管理専用の権限を確認できません。');

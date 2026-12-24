@@ -1,5 +1,5 @@
 // My AI Radio 0.4.1. Page/player media events are handled in app.js.
-const CACHE='ai-radio-0.4.1-v5-management-daily-pair';
+const CACHE='ai-radio-0.4.1-v6-management-daily-pair';
 const ASSETS=['./','./index.html','./style.css','./app.js?v=043-daily-pair','./drive.js?v=040','./episodes.js?v=040','./metadata.js','./management.html','./management.js','./management-drive.js','./management-live-ui.js','./letters.html','./letters-link.js','./manifest.webmanifest','./audio/01-opening.wav','./audio/02-music.wav','./audio/03-ending.wav','./icons/icon-192.png','./icons/icon-512.png'];
 let mediaToken=''; // Memory only. Never cache or persist private audio or credentials.
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));});
