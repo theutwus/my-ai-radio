@@ -21,7 +21,7 @@ function fill(r){
 function render(){
  const list=el('direction-list');list.replaceChildren();
  for(const r of doc.directions){const b=document.createElement('button');b.type='button';b.className='action ghost';
- b.textContent=(r.enabled?'有効':'無効')+' | '+(r.scope==='all'?'全番組':r.program_ids.join(' / '))+' | '+r.text;b.onclick=()=>fill(r);list.append(b);}
+ b.textContent=(r.enabled?'有効':'無効')+' | '+(r.scope==='all'?'全番組':r.program_ids.join(' / '))+' | '+({all:'番組全体',opening:'冒頭',between:'曲間',closing:'締め',music:'選曲方針'}[r.section||'all'])+' | '+r.text;b.onclick=()=>fill(r);list.append(b);}
  if(!doc.directions.length){const p=document.createElement('p');p.textContent='登録済みの指示はありません。';list.append(p);}
  const readings=el('reading-list');readings.replaceChildren();
  for(const [term,v] of Object.entries(dict))for(const [scope,val] of Object.entries(typeof v==='string'?{all:v}:v)){

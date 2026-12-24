@@ -29,7 +29,7 @@
     const targets=scope==='all'?[]:[...new Set(input.program_ids||[])];
     if(scope==='programs'&&(!targets.length||targets.some(p=>!programs.includes(p))))throw Error('対象番組を選択してください。');
     const section=input.section||'all';
-    if(!['all','opening','between','closing'].includes(section))throw Error('対象区間が不正です。');
+    if(!['all','opening','between','closing','music'].includes(section))throw Error('対象区間が不正です。');
     const row={id:old?old.id:id,text,scope,program_ids:targets,section,enabled:input.enabled!==false,
       created_at:old?old.created_at:now,updated_at:now};
     if(!row.id||(!old&&existing.some(r=>r.id===row.id)))throw Error('指示IDが重複しています。');

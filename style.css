@@ -28,3 +28,4 @@ li .exclude-toggle{background:#f7ebea;color:#96463e;white-space:nowrap}li .exclu
  .radio-input-nav .action,.radio-form-page .management-auth-actions .action{flex:1 1 100%}
  .radio-form-page .field-actions .action{flex:1 1 auto}
 }
+.radio-form-page .reading-dictionary summary{font-size:18px;font-weight:700;line-height:1.5;cursor:pointer;padding:4px 0;min-height:36px}.radio-form-page .reading-dictionary[open] summary{margin-bottom:16px}
