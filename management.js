@@ -60,6 +60,10 @@
     return {schema_version:1,directions:next};
   }
   function deleteDirection(doc,id){return {schema_version:1,directions:rows(doc).filter(r=>r.id!==id)};}
+  // Compare display-independent kana readings; keep stored spelling if equivalent.
+  function readingKey(value){
+    return String(value).normalize('NFKC').normalize('NFD').replace(/[\u30A1-\u30F6\u30FD-\u30FE]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0x60)).normalize('NFC');
+  }
   function changeReading(doc,term,reading,scope){
     term=String(term||'').trim();reading=reading===null?null:String(reading||'').trim();
     if(!term||/[\r\n]/.test(term)|| (reading!==null&&(!reading||/[\r\n]/.test(reading))))throw Error('語句と読み方を一行で入力してください。');
@@ -67,6 +71,8 @@
     const out=JSON.parse(JSON.stringify(doc||{}));
     if(['__proto__','constructor','prototype'].includes(term))throw Error('この語句は登録できません。');
     const old=typeof out[term]==='string'?{all:out[term]}:{...(out[term]||{})};
+    if(reading===null&&!Object.hasOwn(old,scope))return doc;
+    if(reading!==null&&Object.hasOwn(old,scope)&&readingKey(old[scope])===readingKey(reading))return doc;
     if(reading===null)delete old[scope];else old[scope]=reading;
     if(Object.keys(old).length===0)delete out[term];
     else out[term]=Object.keys(old).length===1&&Object.hasOwn(old,'all')?old.all:old;

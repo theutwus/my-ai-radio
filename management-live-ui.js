@@ -161,7 +161,9 @@ el('direction-save').onclick=()=>{try{
 el('direction-delete').onclick=()=>{if(current&&confirm('選択した制作指示を削除しますか？'))void submit('directions',A.deleteDirection(doc,current));};
 function reading(deleting){try{
  if(deleting&&!confirm('選択した読み方を削除しますか？'))return;
- void submit('readings',A.changeReading(dict,el('reading-term').value,deleting?null:el('reading-value').value,el('reading-scope').value));
+ const value=A.changeReading(dict,el('reading-term').value,deleting?null:el('reading-value').value,el('reading-scope').value);
+ if(value===dict){status('reading-status',deleting?'対象の読み方は登録されていません。':'同じ読み方が登録済みです。変更はありません。');return;}
+ void submit('readings',value);
  }catch(e){status('reading-status',e.message);}}
 el('reading-save').onclick=()=>reading(false);el('reading-delete').onclick=()=>reading(true);
 function renderPcMusic(){

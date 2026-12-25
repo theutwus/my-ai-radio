@@ -13,7 +13,7 @@
   <title>My AI Radio</title>
 </head>
 <body>
-<main class="shell"><header><div class="logo">◉ <span>MY AI RADIO</span></div><span class="phase">プライベートラジオ</span></header><div class="indicators"><span id="net">接続確認中</span><span id="mode">ブラウザ版</span><span id="state">待機中</span></div><nav class="radio-tabs" aria-label="メニュー"><button type="button" data-show-view="home" aria-controls="view-home" aria-current="page">ホーム</button><button type="button" data-show-view="letters" aria-controls="view-letters" aria-current="false">お便り</button><button type="button" data-show-view="management" aria-controls="view-management" aria-current="false">制作管理</button><button type="button" data-show-view="music" aria-controls="view-music" aria-current="false">楽曲管理</button><button type="button" data-show-view="settings" aria-controls="view-settings" aria-current="false">詳細設定</button></nav><section id="persistent-player" class="panel" aria-label="再生操作">
+<main class="shell"><header><div class="logo">◉ <span>MY AI RADIO</span><small id="gui-version" style="display:block;font-size:11px;font-weight:600;letter-spacing:0;color:#456077">GUI 0.4.1 / r15</small></div><span class="phase">プライベートラジオ</span></header><div class="indicators"><span id="net">接続確認中</span><span id="mode">ブラウザ版</span><span id="state">待機中</span></div><nav class="radio-tabs" aria-label="メニュー"><button type="button" data-show-view="home" aria-controls="view-home" aria-current="page">ホーム</button><button type="button" data-show-view="letters" aria-controls="view-letters" aria-current="false">お便り</button><button type="button" data-show-view="management" aria-controls="view-management" aria-current="false">制作管理</button><button type="button" data-show-view="music" aria-controls="view-music" aria-current="false">楽曲管理</button><button type="button" data-show-view="settings" aria-controls="view-settings" aria-current="false">詳細設定</button></nav><section id="persistent-player" class="panel" aria-label="再生操作">
   <div class="now"><div class="cover">♫</div><div><div class="overline">NOW PLAYING</div><h2 id="track-title">まだ再生していません</h2><p id="track-kind">音源を選択してください</p></div></div>
   <audio id="player" preload="auto" playsinline></audio>
   <div class="progress"><span id="elapsed">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"><span id="duration">0:00</span></div>
@@ -104,9 +104,9 @@
 <script src="metadata.js" defer></script>
 <script src="episodes.js?v=040" defer></script>
 <script src="app.js?v=20261225-connect" defer></script>
-<script src="management.js?v=20261224-spa" defer></script>
+<script src="management.js?v=20261225-kana" defer></script>
 <script src="management-drive.js?v=20261225-queue" defer></script>
-<script src="management-live-ui.js?v=20261225-queue" defer></script>
+<script src="management-live-ui.js?v=20261225-kana" defer></script>
 <script src="navigation.js?v=20261224-spa" defer></script>
 <script src="letters-link.js?v=20261224-spa" defer></script>
 </body>
