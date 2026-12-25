@@ -818,13 +818,14 @@
     drive.setToken(response.access_token,response.expires_in);
     showConnected(true);sendTokenToSW();
     setMessage(activeSource==='program'?'Googleと再接続しました。「再生」で現在の区間を再試行できます。'
-      :'Googleと接続しました。「楽曲一覧を取得」を押してください。');
+      :'Googleと接続しました。番組または楽曲一覧を取得できます。');
     if(activeSource==='program')el('program-message').textContent='再接続しました。「再生」で現在の区間を再試行できます。';
     log('Google OAuth接続成功（アクセストークンはメモリ保持のみ）');
   }
   function onConnect(){
     const clientId=el('client-id').value.trim();
     if(!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(clientId)){
+      el('drive-client-settings').open=true;
       setMessage('Google Cloudで作成した「ウェブアプリケーション」のクライアントIDを入力してください。',true);return;
     }
     if(!window.google?.accounts?.oauth2){setMessage('Google認証ライブラリがまだ読み込まれていません。通信を確認し、再読み込みしてください。',true);return;}
@@ -839,7 +840,8 @@
         initialOAuthId=clientId;
       }
       safeSetStorage(savedClientIdKey,clientId);
-      oauthClient.requestAccessToken({prompt:drive.hasToken()?'':'consent',include_granted_scopes:false});
+      // Google requests consent itself when the user has not granted access.
+      oauthClient.requestAccessToken({prompt:'',include_granted_scopes:false});
     }catch(e){setMessage(`Google認証を開始できません: ${e.message}`,true);}
   }
   function onDisconnect(){
@@ -1025,6 +1027,7 @@
   el('playback-mode').disabled=false;
   el('mode').textContent=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone?'ホーム画面版':'ブラウザ版';
   el('client-id').value=safeGetStorage(savedClientIdKey);
+  el('drive-client-settings').open=!/^\d+-[\w-]+\.apps\.googleusercontent\.com$/.test(el('client-id').value.trim());
   el('folder-id').value=safeGetStorage(savedFolderKey);
   restoreTestTalk();
   el('queue').replaceChildren();
