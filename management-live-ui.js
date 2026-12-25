@@ -3,7 +3,7 @@ const A=window.RadioManagement,D=window.RadioManagementDrive,el=id=>document.get
 if(!el('direction-list'))return;
 const drive=new D.ManagementDrive();
 const clientId='763590372483-99cp4v4leou23ch54maa3qflb3rreatt.apps.googleusercontent.com';
-let snapshot=null,doc=null,dict=null,current=null,pending=null,busy=false,selectedExclusion=null;
+let snapshot=null,doc=null,dict=null,current=null,pending=null,busy=false,selectedExclusion=null,pendingState='unchecked';
 const status=(id,s)=>el(id).textContent=s;
 function buttons(){
  const ready=!!snapshot&&!busy&&!pending;
@@ -11,6 +11,10 @@ function buttons(){
  el('direction-delete').disabled=!ready||!current;
  el('management-refresh').disabled=busy||!drive.token;
  el('management-connect').disabled=busy;
+ el('management-retry').disabled=busy||!drive.token||!pending||pendingState==='sent';
+ const discard=el('management-discard-unsent');
+ if(discard){discard.hidden=!(pending&&pendingState==='unsent');discard.disabled=busy||discard.hidden;}
+
  if(el('production-exclude')){el('production-exclude').disabled=!ready;el('production-exclusion-list').querySelectorAll('button').forEach(b=>b.disabled=!ready);}
 }
 function fill(r){
@@ -50,8 +54,18 @@ function syncStatus(s){
  if(!result)return;
  status(pending.kind==='directions'?(pending.exclusion&&el('production-exclusion-status')?'production-exclusion-status':'direction-status'):'reading-status',
  result==='applied'?'PCへの反映を確認しました。':result==='conflict'?'他の画面で更新されたため反映しませんでした。最新の設定を確認して再入力してください。':'入力内容を確認できませんでした。');
- pending=null;
+ pending=null;pendingState='unchecked';
  try{localStorage.removeItem('ai-radio-management-pending-v1');}catch{}
+}
+async function pendingStatus(){
+ if(!pending){pendingState='unchecked';status('management-status','制作PCの設定を取得しました。');return;}
+ pendingState='unchecked';
+ try{
+ const sent=await drive.operationExists(pending.id);
+ pendingState=sent?'sent':'unsent';
+ const label=pending.kind==='readings'?'読み方辞書':'制作指示';
+ status('management-status',sent?'送信済みの'+label+'をPCへ反映するのを待っています。次の制作開始後に最新状態を取得してください。':'端末に未送信の'+label+'の変更が残っています。再送信するか、未送信の変更を取り消して新しい入力を保存してください。');
+ }catch(e){status('management-status','未確認の変更の送信状況を確認できません：'+e.message+'。最新状態を取得してください。');}
 }
 async function refresh(){
  if(busy)return;
@@ -59,7 +73,7 @@ async function refresh(){
  try{const s=await drive.snapshot();snapshot=s;doc=s.settings.directions;dict=s.settings.readings;
  if(s.letters_url){try{localStorage.setItem(A.keys.letters,JSON.stringify(A.formURL(s.letters_url)));window.dispatchEvent(new Event('radio-letters-updated'));}catch{}}
  syncStatus(s);render();fill(null);
- status('management-status',pending?'PCの反映を待っています。「最新状態を取得」で確認できます。':'制作PCの設定を取得しました。');
+ await pendingStatus();
  }catch(e){status('management-status',e.message);}
  finally{busy=false;buttons();}
 }
@@ -67,20 +81,35 @@ try{pending=JSON.parse(localStorage.getItem('ai-radio-management-pending-v1')||'
 async function submit(kind,value,exclusion=false){
  const key=kind==='directions'?(exclusion&&el('production-exclusion-status')?'production-exclusion-status':'direction-status'):'reading-status';
  if(busy||pending||!snapshot)return;
- busy=true;buttons();const id=crypto.randomUUID();
+ busy=true;pendingState='unchecked';buttons();const id=crypto.randomUUID();
  pending={id,kind,value,exclusion,base:{revisions:{...snapshot.revisions}}};
  try{
- localStorage.setItem('ai-radio-management-pending-v1',JSON.stringify(pending));
- await drive.submit(kind,value,snapshot,id);
+ try{localStorage.setItem('ai-radio-management-pending-v1',JSON.stringify(pending));}catch(e){pending=null;throw Error('端末に変更を保存できないため、送信しませんでした');}
+ await drive.submit(kind,value,snapshot,id);pendingState='sent';
  status(key,'変更を送信しました。制作PCでの反映を待っています。');
- }catch(e){status(key,e.message+'。再送信できます。');}
+ }catch(e){status(key,e.message+(pending?'。再送信できます。':''));if(pending)await pendingStatus();}
  finally{busy=false;buttons();}
 }
 el('management-retry').onclick=async()=>{
  if(!pending||!drive.token||busy)return;busy=true;buttons();
- try{await drive.snapshot();await drive.submit(pending.kind,pending.value,pending.base,pending.id);
- status('management-status','送信済みの変更を確認しました。PC同期を待ってください。');}
- catch(e){status('management-status',e.message);}
+ try{const s=await drive.snapshot();snapshot=s;doc=s.settings.directions;dict=s.settings.readings;syncStatus(s);
+ if(pending){await drive.submit(pending.kind,pending.value,pending.base,pending.id);pendingState='sent';}
+ await pendingStatus();}
+ catch(e){status('management-status',e.message);if(pending)await pendingStatus();}
+ finally{busy=false;buttons();}
+};
+el('management-discard-unsent').onclick=async()=>{
+ if(!pending||busy||pendingState!=='unsent')return;
+ if(!confirm('端末に残っている前回の未送信変更を取り消しますか？ 現在入力中の内容はそのまま残ります。'))return;
+ busy=true;buttons();
+ try{
+ const s=await drive.snapshot();snapshot=s;doc=s.settings.directions;dict=s.settings.readings;syncStatus(s);
+ if(!pending){render();await pendingStatus();return;}
+ if(await drive.operationExists(pending.id)){pendingState='sent';status('management-status','送信済みのため取り消しませんでした。');return;}
+ localStorage.removeItem('ai-radio-management-pending-v1');
+ pending=null;pendingState='unchecked';render();
+ status('management-status','前回の未送信変更を取り消しました。現在の入力を保存できます。');
+ }catch(e){status('management-status',e.message);}
  finally{busy=false;buttons();}
 };
 el('management-connect').onclick=()=>{

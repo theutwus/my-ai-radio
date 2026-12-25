@@ -49,6 +49,14 @@
     throw Error('制作管理データの形式が正しくありません。');
    return d;
   }
+  async operationExists(id){
+   if(!validId(this.folder)||!uuid(id))throw Error('未確認操作のIDを確認できません。');
+   const name='operation-'+id+'.json';
+   const existing=await this.list("trashed=false and '"+this.folder+"' in parents and name='"+name+"'");
+   if(existing.length>1)throw Error('同じ操作が重複しています。');
+   if(existing.length)await this.privateFile(existing[0]);
+   return existing.length===1;
+  }
   async submit(kind,value,snapshot,id){
    if(!validId(this.folder)||!uuid(id)||!['directions','readings'].includes(kind)||!uuid(snapshot.revisions[kind]))
     throw Error('先に制作管理の最新設定を取得してください。');
