@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="AI Radio">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=20261224-spa">
+  <link rel="stylesheet" href="style.css?v=20261225-readings">
   <title>My AI Radio</title>
 </head>
 <body>
@@ -66,7 +66,7 @@
 <fieldset><legend>対象番組</legend><label><input type="checkbox" id="direction-all" checked>全番組</label><div id="direction-targets"><label style="display:inline-block;margin:8px"><input type="checkbox" value="AM01">AM01</label><label style="display:inline-block;margin:8px"><input type="checkbox" value="AM02">AM02</label><label style="display:inline-block;margin:8px"><input type="checkbox" value="AM03">AM03</label><label style="display:inline-block;margin:8px"><input type="checkbox" value="PM01">PM01</label><label style="display:inline-block;margin:8px"><input type="checkbox" value="PM02">PM02</label><label style="display:inline-block;margin:8px"><input type="checkbox" value="PM03">PM03</label></div></fieldset>
 <label for="direction-section">対象区間</label><select id="direction-section" class="field"><option value="all">番組全体</option><option value="opening">冒頭</option><option value="between">曲間</option><option value="closing">締め</option><option value="music">選曲方針</option></select>
 <div class="field-actions"><button id="direction-save" class="action">保存</button><button id="direction-delete" class="action ghost">削除</button></div><p id="direction-status" role="status"></p></section>
-<section class="panel"><details class="reading-dictionary"><summary>読み方辞書</summary><p class="hint">音声化時に使う読み方を設定します。</p><div id="reading-list"></div><label for="reading-term">語句</label><input id="reading-term" class="field"><label for="reading-value">読み方</label><input id="reading-value" class="field"><label for="reading-scope">番組</label><select id="reading-scope" class="field"><option value="all">全番組</option><option>AM01</option><option>AM02</option><option>AM03</option><option>PM01</option><option>PM02</option><option>PM03</option></select><div class="field-actions"><button id="reading-save" class="action">保存</button><button id="reading-delete" class="action ghost">削除</button></div><p id="reading-status" role="status"></p></details></section></div></div><div id="view-music" class="radio-view" hidden><section class="panel radio-form-page"><h2>楽曲管理</h2><p class="hint">番組制作の選曲除外と、この端末だけの再生除外を別々に設定できます。制作中・完成済みの番組は変更しません。</p><h3>Drive楽曲の一覧</h3>  <label class="field-label" for="folder-id">音楽フォルダのURL またはID（任意）</label>
+<section class="panel"><h2>読み方辞書</h2><p class="hint">音声化時に使う読み方を設定します。</p><label for="reading-term">語句</label><input id="reading-term" class="field"><label for="reading-value">読み方</label><input id="reading-value" class="field"><label for="reading-scope">番組</label><select id="reading-scope" class="field"><option value="all">全番組</option><option>AM01</option><option>AM02</option><option>AM03</option><option>PM01</option><option>PM02</option><option>PM03</option></select><div class="field-actions"><button id="reading-save" class="action">保存</button><button id="reading-delete" class="action ghost">削除</button></div><p id="reading-status" role="status"></p><details class="reading-dictionary"><summary>登録済みの読み方 <span id="reading-count"></span></summary><p class="hint" id="reading-list-hint">制作管理に接続すると一覧を表示します。</p><div id="reading-list"></div></details></section></div></div><div id="view-music" class="radio-view" hidden><section class="panel radio-form-page"><h2>楽曲管理</h2><p class="hint">番組制作の選曲除外と、この端末だけの再生除外を別々に設定できます。制作中・完成済みの番組は変更しません。</p><h3>Drive楽曲の一覧</h3>  <label class="field-label" for="folder-id">音楽フォルダのURL またはID（任意）</label>
   <input id="folder-id" class="field" type="text" placeholder="空欄なら AI-Radio-Music を名前で検索" spellcheck="false">
   <div class="field-actions"><button id="scan-drive" type="button" class="action" disabled>楽曲一覧を取得</button></div>
   <div id="folder-chooser" class="folder-chooser" hidden><label for="folder-select" class="field-label">同名フォルダが複数あります。選択してください</label><select id="folder-select" class="field"></select><button type="button" class="action" id="confirm-folder">このフォルダを使う</button></div>
@@ -106,7 +106,7 @@
 <script src="app.js?v=20261225-connect" defer></script>
 <script src="management.js?v=20261224-spa" defer></script>
 <script src="management-drive.js?v=20261224-2" defer></script>
-<script src="management-live-ui.js?v=20261224-spa" defer></script>
+<script src="management-live-ui.js?v=20261225-readings" defer></script>
 <script src="navigation.js?v=20261224-spa" defer></script>
 <script src="letters-link.js?v=20261224-spa" defer></script>
 </body>

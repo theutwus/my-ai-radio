@@ -26,10 +26,23 @@ function render(){
  if(!doc.directions.some(row=>!row.exclusion)){const p=document.createElement('p');p.textContent='登録済みの指示はありません。';list.append(p);}
  renderExclusions();
  renderPcMusic();
- const readings=el('reading-list');readings.replaceChildren();
- for(const [term,v] of Object.entries(dict))for(const [scope,val] of Object.entries(typeof v==='string'?{all:v}:v)){
- const b=document.createElement('button');b.className='action ghost';b.type='button';b.textContent=term+' → '+val+' ('+scope+')';
+ const readings=el('reading-list');readings.replaceChildren();let count=0;
+ const collator=new Intl.Collator('ja-JP',{numeric:true,sensitivity:'base'});
+ const sortKey=([term,v])=>{
+  const normalized=term.normalize('NFKC');
+  if(/^[A-Za-z0-9]/.test(normalized))return [0,normalized];
+  const reading=typeof v==='string'?v:(v.all||Object.values(v)[0]||term);
+  return [1,String(reading).normalize('NFKC')];
+ };
+ const ordered=Object.entries(dict).sort((a,b)=>{
+  const x=sortKey(a),y=sortKey(b);
+  return x[0]-y[0]||collator.compare(x[1],y[1])||collator.compare(a[0],b[0]);
+ });
+ for(const [term,v] of ordered)for(const [scope,val] of Object.entries(typeof v==='string'?{all:v}:v)){
+ const b=document.createElement('button');b.className='action ghost';b.type='button';b.textContent=term+' → '+val+' ('+(scope==='all'?'全番組':scope)+')';count++;
  b.onclick=()=>{el('reading-term').value=term;el('reading-value').value=val;el('reading-scope').value=scope;};readings.append(b);}
+ status('reading-count','（'+count+'件）');
+ status('reading-list-hint',count?'選択すると上の登録欄に読み込みます。':'登録済みの読み方はありません。');
 }
 function syncStatus(s){
  if(!pending)return;
